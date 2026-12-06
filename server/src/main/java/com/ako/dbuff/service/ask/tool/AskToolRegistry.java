@@ -38,7 +38,10 @@ public class AskToolRegistry {
     }
   }
 
-  /** The tools by name, strict, so the request prefix is the same on every call. */
+  /**
+   * The tools sorted by name, so the request prefix is the same on every call. Not strict: strict
+   * mode caps all optional parameters across the tools at 24 and the tool code validates input.
+   */
   public List<BetaTool> sdkTools() {
     return tools.values().stream()
         .sorted(Comparator.comparing(AskTool::name))
@@ -89,7 +92,6 @@ public class AskToolRegistry {
         .name(tool.name())
         .description(tool.description())
         .inputSchema(input.build())
-        .strict(true)
         .build();
   }
 }
