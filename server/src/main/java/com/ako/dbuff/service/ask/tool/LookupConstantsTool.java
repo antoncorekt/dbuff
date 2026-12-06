@@ -48,7 +48,11 @@ public class LookupConstantsTool implements AskTool {
             "query",
             Map.of("type", "string", "description", "Name fragment, case-insensitive"),
             "limit",
-            Map.of("type", "integer", "minimum", 1, "maximum", MAX_LIMIT)),
+            Map.of(
+                "type",
+                "integer",
+                "description",
+                "Rows to return, 1 to " + MAX_LIMIT + ", default " + DEFAULT_LIMIT)),
         "required",
         List.of("kind", "query"),
         "additionalProperties",
