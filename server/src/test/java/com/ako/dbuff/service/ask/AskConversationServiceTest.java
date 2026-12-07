@@ -240,7 +240,7 @@ class AskConversationServiceTest {
     assertThat(body.path("system").asText()).contains("dbuff");
     assertThat(body.path("tools")).hasSize(2);
     assertThat(body.path("tools").get(0).path("name").asText()).isEqualTo("echo");
-    assertThat(body.path("tools").get(0).path("strict").asBoolean()).isTrue();
+    assertThat(body.path("tools").get(0).has("strict")).isFalse();
     assertThat(params._headers().values("anthropic-beta"))
         .contains("server-side-fallback-2026-07-01");
   }
