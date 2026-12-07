@@ -30,13 +30,13 @@ class AskToolRegistryTest {
   }
 
   @Test
-  void toolsAreSortedStrictAndClosed() {
+  void toolsAreSortedNotStrictAndClosed() {
     List<BetaTool> tools =
         registry(tool("zeta", (i, c) -> 1), tool("alpha", (i, c) -> 1)).sdkTools();
 
     assertThat(tools).extracting(BetaTool::name).containsExactly("alpha", "zeta");
     BetaTool alpha = tools.get(0);
-    assertThat(alpha.strict()).contains(true);
+    assertThat(alpha.strict()).isEmpty();
     assertThat(alpha.inputSchema().required()).contains(List.of("n"));
     assertThat(alpha.inputSchema()._additionalProperties()).containsKey("additionalProperties");
     assertThat(alpha.inputSchema()._additionalProperties().get("additionalProperties").toString())
