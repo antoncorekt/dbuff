@@ -32,6 +32,6 @@ class AskSystemPromptTest {
             PromiseAspect.IMPACT,
             PromiseAspect.MISSED);
     assertThat(prompt).contains("skill_effect", "meat_hook", "ice_shards", "false_promise");
-    figureKeys.forEach(key -> assertThat(prompt).contains(key));
+    figureKeys.forEach(key -> assertThat(prompt).containsPattern("\\b" + key + "\\b"));
   }
 }
