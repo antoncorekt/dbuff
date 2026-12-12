@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.OptionalDouble;
 import java.util.OptionalInt;
 import java.util.Set;
@@ -28,8 +29,6 @@ public class PromiseAspect implements SkillAspect {
   public static final String MISSED = "MISSED";
   public static final String NOT_COUNTED = "NOT_COUNTED";
 
-  static final String TIMER_MODIFIER = "modifier_oracle_false_promise_timer";
-
   private static final String DANGER_SHARE = "dangerShare";
   private static final String DANGER_ABSOLUTE = "dangerAbsolute";
   private static final String IMPACT_DAMAGE = "impactDamage";
@@ -38,6 +37,7 @@ public class PromiseAspect implements SkillAspect {
   private static final String RANGE_BONUS = "rangeBonus";
   private static final String FALLBACK_DURATION = "fallbackDurationSeconds";
   private static final String FALLBACK_RANGE = "fallbackCastRange";
+  private static final String TIMER_MODIFIER = "timerModifier";
   private static final String DURATION = "duration";
   private static final String CAST_RANGE = "abilitycastrange";
   private static final double TIMER_SEARCH_SECONDS = 30;
@@ -66,6 +66,11 @@ public class PromiseAspect implements SkillAspect {
   }
 
   @Override
+  public Set<String> nameKeys() {
+    return Set.of(TIMER_MODIFIER);
+  }
+
+  @Override
   public List<String> outcomes() {
     return List.of(SAVE, IMPACT, NOT_COUNTED, MISSED);
   }
@@ -86,12 +91,13 @@ public class PromiseAspect implements SkillAspect {
   private record Window(double end, boolean fromModifier) {}
 
   private Window window(SkillContext context, Cast cast) {
+    Optional<String> timer = context.name(TIMER_MODIFIER);
     double end =
         context.match().events().stream()
             .filter(
                 e ->
                     e.kind() == CombatEventKind.MODIFIER_REMOVE
-                        && TIMER_MODIFIER.equals(e.inflictor())
+                        && timer.filter(m -> m.equals(e.inflictor())).isPresent()
                         && cast.target().equals(e.target())
                         && e.gameSecond() >= cast.second()
                         && e.gameSecond() <= cast.second() + TIMER_SEARCH_SECONDS)

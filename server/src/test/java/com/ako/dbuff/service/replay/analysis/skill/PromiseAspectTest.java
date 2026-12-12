@@ -31,6 +31,7 @@ class PromiseAspectTest {
   private static final int RADIANT = 2;
   private static final int HEROES = CombatEvent.ATTACKER_HERO | CombatEvent.TARGET_HERO;
   private static final int ALLY_HP = 2000;
+  private static final String TIMER_MODIFIER = "modifier_oracle_false_promise_timer";
 
   private final List<CombatEvent> events = new ArrayList<>();
   private final List<ReplayStateChangeDomain> changes = new ArrayList<>();
@@ -56,15 +57,7 @@ class PromiseAspectTest {
 
   private void timerEnds(double second, String target) {
     events.add(
-        event(
-            CombatEventKind.MODIFIER_REMOVE,
-            second,
-            OWNER,
-            target,
-            PromiseAspect.TIMER_MODIFIER,
-            0,
-            0,
-            0));
+        event(CombatEventKind.MODIFIER_REMOVE, second, OWNER, target, TIMER_MODIFIER, 0, 0, 0));
   }
 
   private void hit(double second, String target, int value) {
@@ -145,7 +138,12 @@ class PromiseAspectTest {
             name -> SKILL.equals(name) ? Optional.of(constant) : Optional.empty(),
             List::of);
     SkillCatalogEntry entry =
-        new SkillCatalogEntry("false_promise", List.of(SKILL), List.of("promise"), Map.of());
+        new SkillCatalogEntry(
+            "false_promise",
+            List.of(SKILL),
+            List.of("promise"),
+            Map.of(),
+            Map.of("timerModifier", TIMER_MODIFIER));
     return aspect.judge(
         new SkillContext(
             match,

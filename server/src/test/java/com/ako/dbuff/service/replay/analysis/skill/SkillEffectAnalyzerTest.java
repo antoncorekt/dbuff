@@ -140,6 +140,23 @@ class SkillEffectAnalyzerTest {
   }
 
   @Test
+  void aNameNoneOfTheEntrysAspectsReadsFailsAtStart() {
+    String yaml =
+        """
+        entries:
+          - key: a
+            abilities: [x]
+            aspects: [promise]
+            names: { timerModifier: modifier_x, hitModifier: modifier_y }
+        """;
+    SkillEffectAnalyzer analyzer =
+        analyzer(yaml, List.of(new PromiseAspect(), new HookAspect()), Set.of("x"));
+
+    assertThatThrownBy(analyzer::checkCatalog)
+        .hasMessage("Skill catalog: entry 'a': unknown name 'hitModifier'");
+  }
+
+  @Test
   void anAbilityThatNeedsSnapshotsMustBeRecordedByTheParser() {
     SkillAspect needy =
         new SkillAspect() {
