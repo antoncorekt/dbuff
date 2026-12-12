@@ -14,7 +14,6 @@ import com.ako.dbuff.dao.repo.AbilityRepo;
 import com.ako.dbuff.dao.repo.ItemRepository;
 import com.ako.dbuff.dao.repo.KillLogRepo;
 import com.ako.dbuff.dao.repo.PlayerGameStatisticRepo;
-import com.ako.dbuff.dao.repo.PlayerRepo;
 import com.ako.dbuff.dotapi.model.MatchResponsePlayersInner;
 import com.ako.dbuff.dotapi.model.MatchResponsePlayersInnerKillsLogInner;
 import com.ako.dbuff.dotapi.model.MatchResponsePlayersInnerNeutralItemHistoryInner;
@@ -24,6 +23,7 @@ import com.ako.dbuff.service.constant.data.AbilityConstant;
 import com.ako.dbuff.service.constant.data.AbilityIdsConstant;
 import com.ako.dbuff.service.constant.data.HeroConstant;
 import com.ako.dbuff.service.constant.data.ItemConstant;
+import com.ako.dbuff.service.player.PlayerRegistry;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -43,7 +43,7 @@ import org.springframework.stereotype.Component;
 @AllArgsConstructor
 public class PlayersMapper {
 
-  private final PlayerRepo playerRepo;
+  private final PlayerRegistry playerRegistry;
   private final PlayerGameStatisticRepo playerGameStatisticRepo;
   private final ItemRepository itemRepository;
   private final AbilityRepo abilityRepo;
@@ -86,7 +86,7 @@ public class PlayersMapper {
     String ctx = ProcessContext.getContextString();
     log.debug("{} Processing player {} for match {}", ctx, accountId, matchDomain.getId());
 
-    PlayerDomain playerDomain = getOrCreatePlayer(accountId, personaname);
+    PlayerDomain playerDomain = playerRegistry.getOrCreate(accountId, () -> personaname);
     PlayerMatchStatisticDomain playerStatisticDomain =
         createPlayerStatistics(matchDomain, player, accountId);
 
@@ -118,13 +118,6 @@ public class PlayersMapper {
         ctx,
         accountId,
         matchDomain.getId());
-  }
-
-  private PlayerDomain getOrCreatePlayer(Long accountId, String personaname) {
-    return playerRepo
-        .findById(accountId)
-        .orElseGet(
-            () -> playerRepo.save(PlayerDomain.builder().id(accountId).name(personaname).build()));
   }
 
   private PlayerMatchStatisticDomain createPlayerStatistics(

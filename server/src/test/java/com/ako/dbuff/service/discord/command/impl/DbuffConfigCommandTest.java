@@ -11,6 +11,7 @@ import com.ako.dbuff.service.discord.command.CommandRegistry;
 import com.ako.dbuff.service.discord.command.FakeCommandContext;
 import com.ako.dbuff.service.discord.command.PlayerReferenceResolver;
 import com.ako.dbuff.service.instance.DbufInstanceConfigService;
+import com.ako.dbuff.service.player.PlayerRegistry;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -54,7 +55,12 @@ class DbuffConfigCommandTest {
 
     command =
         new DbuffConfigCommand(
-            instanceConfigService, playerResolver, playerRepo, channelReadiness, registry);
+            instanceConfigService,
+            playerResolver,
+            playerRepo,
+            new PlayerRegistry(playerRepo),
+            channelReadiness,
+            registry);
   }
 
   private static DbufInstanceConfigResponse instance() {

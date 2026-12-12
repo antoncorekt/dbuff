@@ -14,7 +14,7 @@ import org.springframework.stereotype.Repository;
 
 @Repository
 public interface PlayerRepo
-    extends JpaRepository<PlayerDomain, Long>, PagingAndSortingRepository<PlayerDomain, Long> {
+    extends JpaRepository<PlayerDomain, String>, PagingAndSortingRepository<PlayerDomain, String> {
   String name(String name);
 
   Page<PlayerDomain> findAll(Pageable pageable);
@@ -55,6 +55,9 @@ public interface PlayerRepo
    * @return the linked player, if any
    */
   Optional<PlayerDomain> findByDiscordUserId(String discordUserId);
+
+  /** Every row carrying the link, including the extra ones left by earlier re-links. */
+  List<PlayerDomain> findAllByDiscordUserId(String discordUserId);
 
   /**
    * All players that have a Discord account linked. Used to render "Name — @nick" in autocomplete.

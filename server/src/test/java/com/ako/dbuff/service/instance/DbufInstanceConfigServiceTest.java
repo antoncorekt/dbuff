@@ -9,6 +9,7 @@ import com.ako.dbuff.resources.model.RegisterInstanceRequest;
 import com.ako.dbuff.resources.model.UpdateInstanceRequest;
 import com.ako.dbuff.service.constant.ConstantsManagers;
 import com.ako.dbuff.service.constant.GameModeResolver;
+import com.ako.dbuff.service.player.PlayerRegistry;
 import com.ako.dbuff.service.replay.analysis.item.ItemEfficiencyFile;
 import com.ako.dbuff.service.replay.report.ReplayReportProperties;
 import com.ako.dbuff.service.replay.report.SectionSwitch;
@@ -49,7 +50,7 @@ class DbufInstanceConfigServiceTest {
     service =
         new DbufInstanceConfigService(
             repository,
-            playerRepo,
+            new PlayerRegistry(playerRepo),
             playersApi,
             Mockito.mock(ConstantsManagers.class),
             new ObjectMapper(),
