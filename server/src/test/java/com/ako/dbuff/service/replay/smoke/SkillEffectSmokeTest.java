@@ -9,9 +9,12 @@ import com.ako.dbuff.service.replay.ReplayRunService;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.annotation.Commit;
 import org.springframework.transaction.annotation.Propagation;
@@ -20,8 +23,8 @@ import org.springframework.transaction.annotation.Transactional;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Runs the fixtures where Sniper has False Promise, Pudge has Meat Hook and Doom has Ice Shards and
- * checks the rows.
+ * Runs the fixtures where Sniper has False Promise, Pudge has Meat Hook, Doom has Ice Shards and
+ * heroes have Sacred Arrow, Spear of Mars and Powershot, and checks the rows.
  */
 @Tag("replay")
 @EnabledIfEnvironmentVariable(named = "SMOKE_PG_URL", matches = ".+")
@@ -34,8 +37,18 @@ class SkillEffectSmokeTest extends ReplayPipelineFixture {
   private static final String HOOK = "meat_hook";
   private static final long PUDGE_SLOT = 131;
   private static final long RUBICK_SLOT = 1;
-  private static final int PUDGE_MIN_CASTS = 30;
+  private static final int PUDGE_CASTS = 38;
+  private static final String PUDGE_FIGURES =
+      """
+      {"SEEN_HIT": 9, "DARK_HIT": 7, "SEEN_MISS": 10, "ALLY_SAVE": 0, "NOT_COUNTED": 12,
+       "accuracy": 47}
+      """;
   private static final int RUBICK_CASTS = 2;
+  private static final String RUBICK_FIGURES =
+      """
+      {"SEEN_HIT": 0, "DARK_HIT": 0, "SEEN_MISS": 1, "ALLY_SAVE": 0, "NOT_COUNTED": 1,
+       "accuracy": 0}
+      """;
   private static final String SHARDS = "ice_shards";
   private static final long DOOM_SLOT = 131;
   private static final int DOOM_MIN_CASTS = 20;
@@ -52,11 +65,7 @@ class SkillEffectSmokeTest extends ReplayPipelineFixture {
       MatchDomain match = seedMatch("9038725154");
       assertThat(runService.process(match)).isEqualTo(ReplayStatus.DONE);
 
-      SkillEffectDomain row =
-          repo.findByMatchId(match.getId()).stream()
-              .filter(r -> r.getPlayerSlot() == SNIPER_SLOT && PROMISE.equals(r.getEntryKey()))
-              .findFirst()
-              .orElseThrow();
+      SkillEffectDomain row = row(match, SNIPER_SLOT, PROMISE);
       JsonNode figures = new ObjectMapper().readTree(row.getFigures());
       int judged =
           figures.get("SAVE").asInt()
@@ -84,9 +93,8 @@ class SkillEffectSmokeTest extends ReplayPipelineFixture {
       JsonNode figures = new ObjectMapper().readTree(pudge.getFigures());
 
       System.out.println("SKILL EFFECTS 9040889566 pudge: " + pudge.getFigures());
-      assertThat(pudge.getCastCount()).isGreaterThanOrEqualTo(PUDGE_MIN_CASTS);
-      assertThat(figures.get("SEEN_HIT").asInt() + figures.get("DARK_HIT").asInt())
-          .isGreaterThanOrEqualTo(1);
+      assertThat(pudge.getCastCount()).isEqualTo(PUDGE_CASTS);
+      assertThat(figures).isEqualTo(new ObjectMapper().readTree(PUDGE_FIGURES));
       for (JsonNode row : new ObjectMapper().readTree(pudge.getDetails())) {
         boolean noFrameDarkHit =
             "DARK_HIT".equals(row.get("outcome").asText()) && row.get("numbers").has("noSnapshot");
@@ -94,7 +102,10 @@ class SkillEffectSmokeTest extends ReplayPipelineFixture {
             .as("dark hit without a frame at %s", row.get("second"))
             .isFalse();
       }
-      assertThat(hookRow(match, RUBICK_SLOT).getCastCount()).isEqualTo(RUBICK_CASTS);
+      SkillEffectDomain rubick = hookRow(match, RUBICK_SLOT);
+      assertThat(rubick.getCastCount()).isEqualTo(RUBICK_CASTS);
+      assertThat(new ObjectMapper().readTree(rubick.getFigures()))
+          .isEqualTo(new ObjectMapper().readTree(RUBICK_FIGURES));
     } finally {
       runRepo.deleteAll();
     }
@@ -108,11 +119,7 @@ class SkillEffectSmokeTest extends ReplayPipelineFixture {
       MatchDomain match = seedMatch("9037038717");
       assertThat(runService.process(match)).isEqualTo(ReplayStatus.DONE);
 
-      SkillEffectDomain doom =
-          repo.findByMatchId(match.getId()).stream()
-              .filter(r -> r.getPlayerSlot() == DOOM_SLOT && SHARDS.equals(r.getEntryKey()))
-              .findFirst()
-              .orElseThrow();
+      SkillEffectDomain doom = row(match, DOOM_SLOT, SHARDS);
       JsonNode figures = new ObjectMapper().readTree(doom.getFigures());
 
       System.out.println("SKILL EFFECTS 9037038717 doom: " + doom.getFigures());
@@ -129,9 +136,44 @@ class SkillEffectSmokeTest extends ReplayPipelineFixture {
     }
   }
 
+  @ParameterizedTest
+  @CsvSource({
+    "9058487700, 0, spear_of_mars, 42",
+    "9044256648, 132, sacred_arrow, 86",
+    "9040892342, 131, powershot, 69"
+  })
+  @Commit
+  @Transactional(propagation = Propagation.NOT_SUPPORTED)
+  void lineSkillShotsAreJudged(String matchId, long slot, String entry, int minCasts)
+      throws IOException {
+    try {
+      MatchDomain match = seedMatch(matchId);
+      assertThat(runService.process(match)).isEqualTo(ReplayStatus.DONE);
+
+      SkillEffectDomain row = row(match, slot, entry);
+      JsonNode figures = new ObjectMapper().readTree(row.getFigures());
+
+      System.out.println("SKILL EFFECTS " + matchId + " " + entry + ": " + row.getFigures());
+      assertThat(row.getCastCount()).isGreaterThanOrEqualTo(minCasts);
+      assertThat(figures.get("SEEN_HIT").asInt() + figures.get("DARK_HIT").asInt())
+          .isGreaterThanOrEqualTo(1);
+      int judged =
+          Stream.of("SEEN_HIT", "DARK_HIT", "SEEN_MISS", "ALLY_SAVE", "NOT_COUNTED")
+              .mapToInt(outcome -> figures.get(outcome).asInt())
+              .sum();
+      assertThat(judged).isEqualTo(row.getCastCount());
+    } finally {
+      runRepo.deleteAll();
+    }
+  }
+
   private SkillEffectDomain hookRow(MatchDomain match, long slot) {
+    return row(match, slot, HOOK);
+  }
+
+  private SkillEffectDomain row(MatchDomain match, long slot, String entry) {
     return repo.findByMatchId(match.getId()).stream()
-        .filter(r -> r.getPlayerSlot() == slot && HOOK.equals(r.getEntryKey()))
+        .filter(r -> r.getPlayerSlot() == slot && entry.equals(r.getEntryKey()))
         .findFirst()
         .orElseThrow();
   }
