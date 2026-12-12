@@ -24,7 +24,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * Runs the fixtures where Sniper has False Promise, Pudge has Meat Hook, Doom has Ice Shards and
- * heroes have Sacred Arrow, Spear of Mars, Powershot and Kinetic Field, and checks the rows.
+ * heroes have Sacred Arrow, Spear of Mars, Powershot, Kinetic Field and Cold Embrace, and checks
+ * the rows. No fixture has Shallow Grave.
  */
 @Tag("replay")
 @EnabledIfEnvironmentVariable(named = "SMOKE_PG_URL", matches = ".+")
@@ -34,6 +35,13 @@ class SkillEffectSmokeTest extends ReplayPipelineFixture {
   private static final String PROMISE = "false_promise";
   private static final long SNIPER_SLOT = 0;
   private static final int CASTS = 10;
+  private static final String PROMISE_FIGURES =
+      """
+      {"SAVE": 1, "IMPACT": 2, "NOT_COUNTED": 7, "MISSED": 3}
+      """;
+  private static final String EMBRACE = "cold_embrace";
+  private static final long WYVERN_SLOT = 132;
+  private static final int EMBRACE_MIN_CASTS = 21;
   private static final String HOOK = "meat_hook";
   private static final long PUDGE_SLOT = 131;
   private static final long RUBICK_SLOT = 1;
@@ -74,16 +82,36 @@ class SkillEffectSmokeTest extends ReplayPipelineFixture {
 
       SkillEffectDomain row = row(match, SNIPER_SLOT, PROMISE);
       JsonNode figures = new ObjectMapper().readTree(row.getFigures());
-      int judged =
-          figures.get("SAVE").asInt()
-              + figures.get("IMPACT").asInt()
-              + figures.get("NOT_COUNTED").asInt();
 
       System.out.println("SKILL EFFECTS 9038725154 sniper: " + row.getFigures());
       assertThat(row.getCastCount()).isEqualTo(CASTS);
-      assertThat(judged).isEqualTo(CASTS);
+      assertThat(figures).isEqualTo(new ObjectMapper().readTree(PROMISE_FIGURES));
     } finally {
       // ReplayLoadTest needs an empty replay_parse_run and may run after this class.
+      runRepo.deleteAll();
+    }
+  }
+
+  @Test
+  @Commit
+  @Transactional(propagation = Propagation.NOT_SUPPORTED)
+  void coldEmbracesAreAllJudged() throws IOException {
+    try {
+      MatchDomain match = seedMatch("9040892342");
+      assertThat(runService.process(match)).isEqualTo(ReplayStatus.DONE);
+
+      SkillEffectDomain row = row(match, WYVERN_SLOT, EMBRACE);
+      JsonNode figures = new ObjectMapper().readTree(row.getFigures());
+
+      System.out.println("SKILL EFFECTS 9040892342 " + EMBRACE + ": " + row.getFigures());
+      System.out.println("SKILL EFFECTS 9040892342 " + EMBRACE + " details: " + row.getDetails());
+      assertThat(row.getCastCount()).isGreaterThanOrEqualTo(EMBRACE_MIN_CASTS);
+      int judged =
+          Stream.of("SAVE", "IMPACT", "NOT_COUNTED")
+              .mapToInt(outcome -> figures.get(outcome).asInt())
+              .sum();
+      assertThat(judged).isEqualTo(row.getCastCount());
+    } finally {
       runRepo.deleteAll();
     }
   }

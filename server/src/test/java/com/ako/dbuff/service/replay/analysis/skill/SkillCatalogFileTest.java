@@ -88,7 +88,9 @@ class SkillCatalogFileTest {
             "sacred_arrow",
             "spear_of_mars",
             "powershot",
-            "kinetic_field");
+            "kinetic_field",
+            "shallow_grave",
+            "cold_embrace");
     assertThat(file.entries().getFirst().abilities()).containsExactly("oracle_false_promise");
     assertThat(file.entries())
         .extracting(SkillCatalogEntry::key, SkillCatalogEntry::names)
@@ -124,7 +126,9 @@ class SkillCatalogFileTest {
                     "radiusAttribute", "radius",
                     "durationAttribute", "duration",
                     "delayAttribute", "formation_time",
-                    "centreModifier", "modifier_disruptor_kinetic_field")));
+                    "centreModifier", "modifier_disruptor_kinetic_field")),
+            tuple("shallow_grave", Map.of("timerModifier", "modifier_dazzle_shallow_grave")),
+            tuple("cold_embrace", Map.of("timerModifier", "modifier_winter_wyvern_cold_embrace")));
   }
 
   @Test

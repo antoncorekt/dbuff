@@ -20,6 +20,7 @@ import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 
 class PromiseAspectTest {
   private static final String SKILL = "oracle_false_promise";
@@ -32,11 +33,13 @@ class PromiseAspectTest {
   private static final int HEROES = CombatEvent.ATTACKER_HERO | CombatEvent.TARGET_HERO;
   private static final int ALLY_HP = 2000;
   private static final String TIMER_MODIFIER = "modifier_oracle_false_promise_timer";
+  private static final String OTHER_TIMER_MODIFIER = "modifier_winter_wyvern_cold_embrace";
 
   private final List<CombatEvent> events = new ArrayList<>();
   private final List<ReplayStateChangeDomain> changes = new ArrayList<>();
   private final List<FightDomain> fights = new ArrayList<>();
   private final PromiseAspect aspect = new PromiseAspect();
+  private String timerModifier = TIMER_MODIFIER;
 
   private static CombatEvent event(
       CombatEventKind kind,
@@ -56,8 +59,11 @@ class PromiseAspectTest {
   }
 
   private void timerEnds(double second, String target) {
-    events.add(
-        event(CombatEventKind.MODIFIER_REMOVE, second, OWNER, target, TIMER_MODIFIER, 0, 0, 0));
+    modifierRemoved(second, target, timerModifier);
+  }
+
+  private void modifierRemoved(double second, String target, String modifier) {
+    events.add(event(CombatEventKind.MODIFIER_REMOVE, second, OWNER, target, modifier, 0, 0, 0));
   }
 
   private void hit(double second, String target, int value) {
@@ -143,7 +149,7 @@ class PromiseAspectTest {
             List.of(SKILL),
             List.of("promise"),
             Map.of(),
-            Map.of("timerModifier", TIMER_MODIFIER));
+            Map.of("timerModifier", timerModifier));
     return aspect.judge(
         new SkillContext(
             match,
@@ -232,6 +238,33 @@ class PromiseAspectTest {
     hit(109.5, ALLY, 1700);
 
     assertThat(outcomes()).containsExactly(PromiseAspect.SAVE);
+  }
+
+  @Test
+  void theWindowEndsWhenTheEntrysOwnTimerModifierIsRemoved() {
+    timerModifier = OTHER_TIMER_MODIFIER;
+    learned(1);
+    cast(100, ALLY);
+    modifierRemoved(102, ALLY, TIMER_MODIFIER);
+    timerEnds(104, ALLY);
+    hit(108, ALLY, 1700);
+
+    List<Outcome> result = judge();
+
+    assertThat(result).extracting(Outcome::outcome).containsExactly(PromiseAspect.NOT_COUNTED);
+    assertThat(result.getFirst().numbers()).containsEntry("windowSeconds", 4.0);
+  }
+
+  @Test
+  void aSelfCastThatTakesAtLeastTheCastersHealthIsASave() {
+    learned(2);
+    cast(100, OWNER);
+    timerEnds(108.5, OWNER);
+    hit(108.5, OWNER, 1700);
+
+    assertThat(judge())
+        .extracting(Outcome::target, Outcome::outcome)
+        .containsExactly(tuple(OWNER, PromiseAspect.SAVE));
   }
 
   @Test

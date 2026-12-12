@@ -84,3 +84,15 @@ entries:
       durationAttribute: duration
       delayAttribute: formation_time
       centreModifier: modifier_disruptor_kinetic_field
+  - key: shallow_grave
+    abilities: [dazzle_shallow_grave]
+    aspects: [promise]
+    parameters: { fallbackDurationSeconds: 5, fallbackCastRange: 900 }
+    names:
+      timerModifier: modifier_dazzle_shallow_grave
+  - key: cold_embrace
+    abilities: [winter_wyvern_cold_embrace]
+    aspects: [promise]
+    parameters: { fallbackDurationSeconds: 4, fallbackCastRange: 1000 }
+    names:
+      timerModifier: modifier_winter_wyvern_cold_embrace
