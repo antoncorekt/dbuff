@@ -218,7 +218,31 @@ class AskConversationServiceTest {
         .contains("Ann (1)")
         .contains("Ability Draft")
         .endsWith("first question");
-    assertThat(replay.get(2).user().get().content().string().get()).isEqualTo("second question");
+    assertThat(replay.get(2).user().get().content().string().get())
+        .contains("Asker (\"me\", \"my\"): Ann (1)")
+        .endsWith("second question");
+  }
+
+  @Test
+  void followUpByAnotherPlayerNamesThemAsTheAsker() {
+    responses.add(message(BetaStopReason.END_TURN, text("first answer")));
+    responses.add(message(BetaStopReason.END_TURN, text("second answer")));
+    AskContext bob =
+        new AskContext(
+            CTX.instanceId(),
+            CTX.channelId(),
+            CTX.focusGroup(),
+            new ResolvedPlayer(2L, "Bob"),
+            CTX.today(),
+            CTX.trackedGameModes());
+
+    service.answer("thread-1", CTX, "my win rate?");
+    service.answer("thread-1", bob, "and mine?");
+
+    assertThat(requests.get(1).messages().get(2).user().get().content().string().get())
+        .contains("Asker (\"me\", \"my\"): Bob (2)")
+        .doesNotContain("Ann")
+        .endsWith("and mine?");
   }
 
   @Test

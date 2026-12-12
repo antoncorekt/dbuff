@@ -89,7 +89,7 @@ public class AskConversationService {
     stored.forEach(turn -> history.add(codec.fromJson(turn.getContentJson())));
     int seq = stored.size();
 
-    String userText = stored.isEmpty() ? ctx.toPromptBlock() + question : question;
+    String userText = (stored.isEmpty() ? ctx.toPromptBlock() : ctx.toAskerBlock()) + question;
     BetaMessageParam userMessage = BetaMessageParam.ofUser(userText);
     persist(threadId, seq++, userMessage, true, null);
     history.add(userMessage);
