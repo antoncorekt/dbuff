@@ -35,8 +35,6 @@ public class HookAspect implements SkillAspect {
   public static final String NOT_COUNTED = "NOT_COUNTED";
   public static final String ACCURACY = "accuracy";
 
-  static final String HOOK_MODIFIER = "modifier_pudge_meat_hook";
-
   private static final String SEEN_RANGE = "seenRange";
   private static final String AIM_RANGE_BONUS = "aimRangeBonus";
   private static final String AIM_ANGLE = "aimAngleDegrees";
@@ -47,8 +45,10 @@ public class HookAspect implements SkillAspect {
   private static final String HEAVY_SHARE = "saveHeavyShare";
   private static final String BEFORE_SECONDS = "saveBeforeSeconds";
   private static final String SURVIVE_SECONDS = "saveSurviveSeconds";
-  private static final String SPEED = "hook_speed";
-  private static final String RANGE = "abilitycastrange";
+  private static final String HIT_MODIFIER = "hitModifier";
+  private static final String SPEED_ATTRIBUTE = "speedAttribute";
+  private static final String RANGE_ATTRIBUTE = "rangeAttribute";
+  private static final String CAST_RANGE = "abilitycastrange";
   private static final double HP_LOOKBACK_SECONDS = 3;
   private static final double MAX_HP_WINDOW_SECONDS = 120;
   private static final double ABSOLUTE_LOW = 300;
@@ -76,6 +76,11 @@ public class HookAspect implements SkillAspect {
   @Override
   public Set<String> parameterNames() {
     return PARAMETERS;
+  }
+
+  @Override
+  public Set<String> nameKeys() {
+    return Set.of(HIT_MODIFIER, SPEED_ATTRIBUTE, RANGE_ATTRIBUTE);
   }
 
   @Override
@@ -113,8 +118,11 @@ public class HookAspect implements SkillAspect {
   private Outcome judgeCast(
       SkillContext context, SnapshotView view, Cast cast, List<CastSnapshot> snapshots) {
     Hero caster = context.caster();
+    String rangeAttribute = context.name(RANGE_ATTRIBUTE).orElse(CAST_RANGE);
     double range =
-        context.attribute(cast.ability(), RANGE, cast.level()).orElse(fallbackRange(context));
+        context
+            .attribute(cast.ability(), rangeAttribute, cast.level())
+            .orElse(fallbackRange(context));
     double window = window(context, cast, range);
     Map<String, Double> numbers = new LinkedHashMap<>();
     numbers.put("level", (double) cast.level());
@@ -157,7 +165,7 @@ public class HookAspect implements SkillAspect {
   }
 
   private static double window(SkillContext context, Cast cast, double range) {
-    OptionalDouble speed = context.attribute(cast.ability(), SPEED, cast.level());
+    OptionalDouble speed = context.namedAttribute(cast.ability(), SPEED_ATTRIBUTE, cast.level());
     return speed.isPresent() && speed.getAsDouble() > 0
         ? range / speed.getAsDouble() + context.parameter(EXTRA_SECONDS, 0.3)
         : context.parameter(FALLBACK_SECONDS, 1.5);
@@ -165,6 +173,7 @@ public class HookAspect implements SkillAspect {
 
   private static Optional<CombatEvent> firstHit(SkillContext context, Cast cast, double window) {
     String caster = context.caster().name();
+    Optional<String> modifier = context.name(HIT_MODIFIER);
     return context.match().events().stream()
         .filter(
             e ->
@@ -173,12 +182,13 @@ public class HookAspect implements SkillAspect {
                     && caster.equals(e.attacker())
                     && e.targetIsRealHero()
                     && context.match().hero(e.target()).isPresent()
-                    && isHookRow(e, cast))
+                    && isHookRow(e, cast, modifier))
         .min(Comparator.comparingDouble(CombatEvent::gameSecond));
   }
 
-  private static boolean isHookRow(CombatEvent e, Cast cast) {
-    return e.kind() == CombatEventKind.MODIFIER_ADD && HOOK_MODIFIER.equals(e.inflictor())
+  private static boolean isHookRow(CombatEvent e, Cast cast, Optional<String> modifier) {
+    return e.kind() == CombatEventKind.MODIFIER_ADD
+            && modifier.filter(m -> m.equals(e.inflictor())).isPresent()
         || e.kind() == CombatEventKind.DAMAGE && cast.ability().equals(e.inflictor());
   }
 

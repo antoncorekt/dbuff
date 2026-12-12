@@ -1,4 +1,5 @@
 # First guesses, tuned in the review loop. Entry parameters replace the defaults of the same name.
+# Entry names are the modifiers and ability attributes the aspects read for the skill.
 parameters:
   dangerShare: 0.3
   dangerAbsolute: 300
@@ -32,9 +33,18 @@ entries:
   - key: false_promise
     abilities: [oracle_false_promise]
     aspects: [promise]
+    names:
+      timerModifier: modifier_oracle_false_promise_timer
   - key: meat_hook
     abilities: [pudge_meat_hook]
     aspects: [hook]
+    names:
+      hitModifier: modifier_pudge_meat_hook
+      speedAttribute: hook_speed
   - key: ice_shards
     abilities: [tusk_ice_shards]
     aspects: [trap]
+    names:
+      radiusAttribute: shard_width
+      speedAttribute: shard_speed
+      durationAttribute: shard_duration

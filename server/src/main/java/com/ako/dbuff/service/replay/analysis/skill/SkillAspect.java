@@ -27,6 +27,11 @@ public interface SkillAspect {
   /** The parameter names the aspect reads; the file may set only these for its entries. */
   Set<String> parameterNames();
 
+  /** The name keys the aspect reads; an entry may name only those of its aspects. */
+  default Set<String> nameKeys() {
+    return Set.of();
+  }
+
   /** Every outcome the aspect can give, in report order. */
   List<String> outcomes();
 

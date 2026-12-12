@@ -106,6 +106,17 @@ public record SkillContext(Match match, SkillCatalogEntry entry, Hero caster, Sk
     return entry.parameter(name, fallback);
   }
 
+  public Optional<String> name(String key) {
+    return entry.name(key);
+  }
+
+  /** The attribute the entry names under the key; empty also when the entry names none. */
+  public OptionalDouble namedAttribute(String ability, String nameKey, int level) {
+    return name(nameKey)
+        .map(attribute -> attribute(ability, attribute, level))
+        .orElse(OptionalDouble.empty());
+  }
+
   /**
    * One number of the ability's attributes for the level (the last value when the level is past the
    * list); empty when the constants lack it or it is not a number.
