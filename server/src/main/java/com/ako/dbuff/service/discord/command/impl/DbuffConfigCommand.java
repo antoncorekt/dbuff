@@ -16,6 +16,7 @@ import com.ako.dbuff.service.discord.command.DbuffCommand;
 import com.ako.dbuff.service.discord.command.PlayerIdParser;
 import com.ako.dbuff.service.discord.command.PlayerReferenceResolver;
 import com.ako.dbuff.service.instance.DbufInstanceConfigService;
+import com.ako.dbuff.service.player.PlayerRegistry;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -54,6 +55,7 @@ public class DbuffConfigCommand implements DbuffCommand {
   private final DbufInstanceConfigService instanceConfigService;
   private final PlayerReferenceResolver playerResolver;
   private final PlayerRepo playerRepo;
+  private final PlayerRegistry playerRegistry;
   private final ChannelReadinessService channelReadiness;
   private final CommandRegistry registry;
 
@@ -61,11 +63,13 @@ public class DbuffConfigCommand implements DbuffCommand {
       DbufInstanceConfigService instanceConfigService,
       PlayerReferenceResolver playerResolver,
       PlayerRepo playerRepo,
+      PlayerRegistry playerRegistry,
       ChannelReadinessService channelReadiness,
       @Lazy CommandRegistry registry) {
     this.instanceConfigService = instanceConfigService;
     this.playerResolver = playerResolver;
     this.playerRepo = playerRepo;
+    this.playerRegistry = playerRegistry;
     this.channelReadiness = channelReadiness;
     // Lazy because the registry collects every DbuffCommand, including this one.
     this.registry = registry;
@@ -553,22 +557,19 @@ public class DbuffConfigCommand implements DbuffCommand {
   }
 
   /**
-   * Writes the Discord link onto the player row.
+   * Links a tracked player to a Discord account.
    *
    * @return a human-readable outcome for the thread
    */
   private String linkAccount(Long accountId, String discordUserId) {
-    List<PlayerDomain> players = playerRepo.findByAccountIds(List.of(accountId));
-    if (players.isEmpty()) {
+    Optional<PlayerDomain> linked = playerRegistry.link(accountId, discordUserId);
+    if (linked.isEmpty()) {
       return "⚠️ Player `"
           + accountId
           + "` is not in the database yet — link again after their first tracked match.";
     }
-    PlayerDomain player = players.get(0);
-    player.setDiscordUserId(discordUserId);
-    playerRepo.save(player);
     log.info("Linked player {} to Discord user {}", accountId, discordUserId);
-    return "🔗 Linked **" + player.getName() + "** to <@" + discordUserId + ">.";
+    return "🔗 Linked **" + linked.get().getName() + "** to <@" + discordUserId + ">.";
   }
 
   private Optional<DbufInstanceConfigResponse> currentInstance(CommandContext context) {

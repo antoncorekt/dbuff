@@ -7,12 +7,11 @@ import com.ako.dbuff.dao.repo.AbilityRepo;
 import com.ako.dbuff.dao.repo.ItemRepository;
 import com.ako.dbuff.dao.repo.KillLogRepo;
 import com.ako.dbuff.dao.repo.PlayerGameStatisticRepo;
-import com.ako.dbuff.dao.repo.PlayerRepo;
 import com.ako.dbuff.dotapi.model.MatchResponsePlayersInner;
 import com.ako.dbuff.service.constant.ConstantsManagers;
 import com.ako.dbuff.service.constant.data.HeroConstant;
+import com.ako.dbuff.service.player.PlayerRegistry;
 import java.util.Map;
-import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
@@ -25,12 +24,12 @@ import static org.mockito.Mockito.when;
 
 class PlayersMapperTest {
 
-  private final PlayerRepo playerRepo = mock(PlayerRepo.class);
+  private final PlayerRegistry playerRegistry = mock(PlayerRegistry.class);
   private final PlayerGameStatisticRepo statisticRepo = mock(PlayerGameStatisticRepo.class);
   private final ConstantsManagers constants = mock(ConstantsManagers.class);
   private final PlayersMapper mapper =
       new PlayersMapper(
-          playerRepo,
+          playerRegistry,
           statisticRepo,
           mock(ItemRepository.class),
           mock(AbilityRepo.class),
@@ -38,7 +37,7 @@ class PlayersMapperTest {
           constants);
 
   PlayersMapperTest() {
-    when(playerRepo.findById(any())).thenReturn(Optional.of(new PlayerDomain()));
+    when(playerRegistry.getOrCreate(any(), any())).thenReturn(new PlayerDomain());
     when(constants.getHeroConstantMap())
         .thenReturn(Map.of("1", new HeroConstant("1", "npc_dota_hero_antimage", "Anti-Mage")));
   }

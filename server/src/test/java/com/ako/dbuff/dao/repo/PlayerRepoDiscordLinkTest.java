@@ -39,9 +39,7 @@ class PlayerRepoDiscordLinkTest {
 
   @Test
   void discordUserId_isOptional() {
-    // Looked up via findByName rather than findById: PlayerRepo declares its ID type as Long while
-    // PlayerDomain's @Id is the String name, so findById is not usable here.
-    Optional<PlayerDomain> unlinked = playerRepo.findByName("Unlinked");
+    Optional<PlayerDomain> unlinked = playerRepo.findById("Unlinked");
 
     assertThat(unlinked).isPresent();
     assertThat(unlinked.get().getDiscordUserId()).isNull();

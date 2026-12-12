@@ -4,7 +4,6 @@ import com.ako.dbuff.dao.model.DbufInstanceConfigDomain;
 import com.ako.dbuff.dao.model.InstanceSettings;
 import com.ako.dbuff.dao.model.PlayerDomain;
 import com.ako.dbuff.dao.repo.DbufInstanceConfigRepository;
-import com.ako.dbuff.dao.repo.PlayerRepo;
 import com.ako.dbuff.dotapi.api.PlayersApi;
 import com.ako.dbuff.dotapi.invoker.ApiException;
 import com.ako.dbuff.dotapi.model.PlayersResponse;
@@ -15,6 +14,7 @@ import com.ako.dbuff.resources.model.RegisterInstanceRequest;
 import com.ako.dbuff.resources.model.UpdateInstanceRequest;
 import com.ako.dbuff.service.constant.ConstantsManagers;
 import com.ako.dbuff.service.constant.data.MatchTypeConstant;
+import com.ako.dbuff.service.player.PlayerRegistry;
 import com.ako.dbuff.service.scheduler.InstanceSchedulerService;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
@@ -49,7 +49,7 @@ public class DbufInstanceConfigService {
   public static final String ALL_GAME_MODES_INPUT = "all";
 
   private final DbufInstanceConfigRepository repository;
-  private final PlayerRepo playerRepo;
+  private final PlayerRegistry playerRegistry;
   private final PlayersApi playersApi;
   private final ConstantsManagers constantsManagers;
   private final ObjectMapper objectMapper;
@@ -331,20 +331,11 @@ public class DbufInstanceConfigService {
     log.info("Deleted instance configuration: id={}", instanceId);
   }
 
-  /**
-   * Gets or creates a PlayerDomain entity for the given player ID. Fetches player info from
-   * OpenDota API if not found locally.
-   *
-   * <p>Players are keyed by display name, so two accounts can share one. An existing row for a
-   * <em>different</em> account is never repointed — that would silently move another group's
-   * tracked player onto this account — so the newcomer is stored as {@code "name (accountId)"}.
-   */
   private PlayerDomain getOrCreatePlayer(Long playerId) {
-    List<PlayerDomain> known = playerRepo.findByAccountIds(List.of(playerId));
-    if (!known.isEmpty()) {
-      return known.get(0);
-    }
+    return playerRegistry.getOrCreate(playerId, () -> fetchPersona(playerId));
+  }
 
+  private String fetchPersona(Long playerId) {
     PlayersResponse playerResp;
     try {
       playerResp = playersApi.getPlayersByAccountId(playerId);
@@ -354,25 +345,8 @@ public class DbufInstanceConfigService {
 
     String persona =
         playerResp.getProfile() != null ? playerResp.getProfile().getPersonaname() : null;
-    String playerName = persona == null || persona.isBlank() ? "Player_" + playerId : persona;
-    log.info("Fetched player from API: id={}, name={}", playerId, playerName);
-
-    Optional<PlayerDomain> sameName = playerRepo.findByName(playerName);
-    if (sameName.isPresent()) {
-      PlayerDomain existing = sameName.get();
-      if (existing.getId() == null) {
-        existing.setId(playerId);
-        return playerRepo.save(existing);
-      }
-      playerName = playerName + " (" + playerId + ")";
-      log.info(
-          "Name already used by account {}, storing account {} as '{}'",
-          existing.getId(),
-          playerId,
-          playerName);
-    }
-
-    return playerRepo.save(PlayerDomain.builder().id(playerId).name(playerName).build());
+    log.info("Fetched player from API: id={}, name={}", playerId, persona);
+    return persona;
   }
 
   /**
