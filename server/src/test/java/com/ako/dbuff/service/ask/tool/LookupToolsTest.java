@@ -20,7 +20,7 @@ import static org.mockito.Mockito.when;
 class LookupToolsTest {
 
   private static final AskContext CTX =
-      new AskContext("i", "c", List.of(), null, LocalDate.of(2026, 11, 22), Set.of());
+      new AskContext("i", "c", List.of(), null, LocalDate.of(2026, 11, 22), Set.of(), null);
 
   @Test
   void unknownSkillCarriesTheSuggestion() throws Exception {

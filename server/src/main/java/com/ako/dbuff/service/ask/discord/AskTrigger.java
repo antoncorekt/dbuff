@@ -7,6 +7,7 @@ public final class AskTrigger {
 
   public enum Decision {
     NEW_QUESTION,
+    FIRST_IN_MATCH_THREAD,
     FOLLOW_UP,
     IGNORE
   }
@@ -17,7 +18,9 @@ public final class AskTrigger {
    * @param botAuthor the author is a bot
    * @param inThread the message was sent in a thread
    * @param askThread the thread is one the ask feature holds a conversation in
-   * @param content the raw message text
+   * @param matchThread the thread is the report thread of a match
+   * @param addressed the message mentions the bot
+   * @param content the message text, without the bot mention when there was one
    * @param hasImage the message carries an image attachment
    * @param textPrefix the prefix of text commands
    */
@@ -25,6 +28,8 @@ public final class AskTrigger {
       boolean botAuthor,
       boolean inThread,
       boolean askThread,
+      boolean matchThread,
+      boolean addressed,
       String content,
       boolean hasImage,
       String textPrefix) {}
@@ -42,9 +47,20 @@ public final class AskTrigger {
     if (TextCommandParser.parse(facts.textPrefix(), content).isPresent()) {
       return Decision.IGNORE;
     }
-    if (facts.inThread()) {
-      return facts.askThread() ? Decision.FOLLOW_UP : Decision.IGNORE;
+    if (!facts.inThread()) {
+      return Decision.NEW_QUESTION;
     }
-    return Decision.NEW_QUESTION;
+    if (facts.matchThread()) {
+      return inMatchThread(facts);
+    }
+    return facts.askThread() ? Decision.FOLLOW_UP : Decision.IGNORE;
+  }
+
+  /** People talk about the game there, so only a mention is a question. */
+  private static Decision inMatchThread(MessageFacts facts) {
+    if (!facts.addressed()) {
+      return Decision.IGNORE;
+    }
+    return facts.askThread() ? Decision.FOLLOW_UP : Decision.FIRST_IN_MATCH_THREAD;
   }
 }

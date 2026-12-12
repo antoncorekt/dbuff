@@ -17,6 +17,8 @@ public interface MatchReportThreadRepo extends JpaRepository<MatchReportThreadDo
 
   List<MatchReportThreadDomain> findAllByMatchId(Long matchId);
 
+  Optional<MatchReportThreadDomain> findFirstByThreadId(Long threadId);
+
   @Transactional
   @Modifying
   @Query("delete from MatchReportThreadDomain d where d.matchId = :matchId")

@@ -45,7 +45,8 @@ class AskConversationServiceTest {
           List.of(new ResolvedPlayer(1L, "Ann")),
           new ResolvedPlayer(1L, "Ann"),
           LocalDate.of(2026, 11, 22),
-          Set.of("Ability Draft"));
+          Set.of("Ability Draft"),
+          null);
 
   @Autowired private AskThreadRepo threadRepo;
   @Autowired private AskTurnRepo turnRepo;
@@ -234,7 +235,8 @@ class AskConversationServiceTest {
             CTX.focusGroup(),
             new ResolvedPlayer(2L, "Bob"),
             CTX.today(),
-            CTX.trackedGameModes());
+            CTX.trackedGameModes(),
+            null);
 
     service.answer("thread-1", CTX, "my win rate?");
     service.answer("thread-1", bob, "and mine?");
@@ -243,6 +245,23 @@ class AskConversationServiceTest {
         .contains("Asker (\"me\", \"my\"): Bob (2)")
         .doesNotContain("Ann")
         .endsWith("and mine?");
+  }
+
+  @Test
+  void theMatchOfTheThreadIsNamedOnlyWhenThereIsOne() {
+    assertThat(CTX.toPromptBlock()).doesNotContain("Match of this thread");
+    AskContext inMatchThread =
+        new AskContext(
+            CTX.instanceId(),
+            CTX.channelId(),
+            CTX.focusGroup(),
+            CTX.asker(),
+            CTX.today(),
+            CTX.trackedGameModes(),
+            9044278208L);
+
+    assertThat(inMatchThread.toPromptBlock())
+        .contains("Match of this thread (\"this match\"): 9044278208");
   }
 
   @Test

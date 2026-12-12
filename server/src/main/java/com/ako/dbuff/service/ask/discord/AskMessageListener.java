@@ -1,7 +1,9 @@
 package com.ako.dbuff.service.ask.discord;
 
+import com.ako.dbuff.dao.model.MatchReportThreadDomain;
 import com.ako.dbuff.dao.model.PlayerDomain;
 import com.ako.dbuff.dao.repo.AskThreadRepo;
+import com.ako.dbuff.dao.repo.MatchReportThreadRepo;
 import com.ako.dbuff.dao.repo.PlayerRepo;
 import com.ako.dbuff.resources.model.DbufInstanceConfigResponse;
 import com.ako.dbuff.service.ask.AskProperties;
@@ -19,6 +21,7 @@ import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import net.dv8tion.jda.api.entities.Message;
+import net.dv8tion.jda.api.entities.Role;
 import net.dv8tion.jda.api.entities.channel.concrete.TextChannel;
 import net.dv8tion.jda.api.entities.channel.concrete.ThreadChannel;
 import net.dv8tion.jda.api.events.message.MessageReceivedEvent;
@@ -41,6 +44,7 @@ public class AskMessageListener extends ListenerAdapter {
   private final AskThreadRunner runner;
   private final DbufInstanceConfigService instanceConfigService;
   private final PlayerRepo playerRepo;
+  private final MatchReportThreadRepo matchThreadRepo;
   private final PlayerReferenceResolver playerResolver;
   private final TextCommandProperties textProperties;
 
@@ -67,13 +71,20 @@ public class AskMessageListener extends ListenerAdapter {
       return;
     }
 
+    Long matchId = thread == null ? null : matchOf(thread);
+    Optional<String> addressed =
+        matchId == null ? Optional.empty() : botAddress(event).questionIn(message.getContentRaw());
+    String question = addressed.orElseGet(message::getContentRaw);
+
     Decision decision =
         AskTrigger.decide(
             new MessageFacts(
                 event.getAuthor().isBot(),
                 thread != null,
                 thread != null && threadRepo.existsById(thread.getId()),
-                message.getContentRaw(),
+                matchId != null,
+                addressed.isPresent(),
+                question,
                 message.getAttachments().stream().anyMatch(Message.Attachment::isImage),
                 textProperties.getTextPrefix()));
     if (decision == Decision.IGNORE) {
@@ -81,7 +92,7 @@ public class AskMessageListener extends ListenerAdapter {
     }
     boolean followUp = decision == Decision.FOLLOW_UP;
 
-    String channelId = followUp ? thread.getParentChannel().getId() : text.getId();
+    String channelId = thread != null ? thread.getParentChannel().getId() : text.getId();
     Optional<DbufInstanceConfigResponse> instance =
         instanceConfigService.getByDiscordChannelId(channelId);
     if (instance.isEmpty()
@@ -96,7 +107,8 @@ public class AskMessageListener extends ListenerAdapter {
     List<ResolvedPlayer> focusGroup = playerResolver.focusGroup(channelId);
     ResolvedPlayer asker = findAsker(discordUserId, focusGroup);
     if (asker == null) {
-      if (!followUp) {
+      // Unasked chatter in a thread stays unanswered; a mention never does.
+      if (!followUp || matchId != null) {
         message.reply(LINK_FIRST).queue();
       }
       return;
@@ -118,12 +130,26 @@ public class AskMessageListener extends ListenerAdapter {
             discordUserId,
             focusGroup,
             instance.get().getGameModes(),
-            message.getContentRaw());
-    if (followUp) {
-      runner.followUp(thread, request);
-    } else {
-      runner.startThread(message, request);
+            question,
+            matchId);
+    switch (decision) {
+      case NEW_QUESTION -> runner.startThread(message, request);
+      case FIRST_IN_MATCH_THREAD -> runner.startInThread(thread, request);
+      case FOLLOW_UP -> runner.followUp(thread, request);
+      case IGNORE -> throw new IllegalStateException("Ignored messages return earlier");
     }
+  }
+
+  private Long matchOf(ThreadChannel thread) {
+    return matchThreadRepo
+        .findFirstByThreadId(thread.getIdLong())
+        .map(MatchReportThreadDomain::getMatchId)
+        .orElse(null);
+  }
+
+  private static BotAddress botAddress(MessageReceivedEvent event) {
+    Role role = event.getGuild().getBotRole();
+    return BotAddress.of(event.getJDA().getSelfUser().getId(), role == null ? null : role.getId());
   }
 
   private ResolvedPlayer findAsker(String discordUserId, List<ResolvedPlayer> focusGroup) {

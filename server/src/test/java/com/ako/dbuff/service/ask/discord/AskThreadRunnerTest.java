@@ -31,7 +31,8 @@ class AskThreadRunnerTest {
   private final ResolvedPlayer asker = new ResolvedPlayer(1L, "Anton");
 
   private AskRequest request(String question) {
-    return new AskRequest("inst", "chan", asker, "discord-1", List.of(asker), Set.of(), question);
+    return new AskRequest(
+        "inst", "chan", asker, "discord-1", List.of(asker), Set.of(), question, null);
   }
 
   private static ThreadChannel thread(String id) {
@@ -56,6 +57,30 @@ class AskThreadRunnerTest {
 
     verify(conversation).openThread("t1", "inst", "chan", "discord-1");
     verify(thread).sendMessage("Anton");
+  }
+
+  @Test
+  void aQuestionInAnExistingThread_opensAConversationThereAndAnswers() {
+    ThreadChannel thread = thread("match-thread");
+    when(conversation.answer(eq("match-thread"), any(AskContext.class), eq("who fed?")))
+        .thenReturn(new AskAnswer("Anton", "end_turn", 0));
+
+    runner.startInThread(thread, request("who fed?"));
+
+    verify(conversation).openThread("match-thread", "inst", "chan", "discord-1");
+    verify(thread).sendMessage("Anton");
+  }
+
+  @Test
+  void aConversationThatCannotBeOpened_postsTheErrorReply() {
+    ThreadChannel thread = thread("match-thread");
+    Mockito.doThrow(new IllegalStateException("db down"))
+        .when(conversation)
+        .openThread(anyString(), anyString(), anyString(), anyString());
+
+    runner.startInThread(thread, request("who fed?"));
+
+    verify(thread).sendMessage(contains("❌ Couldn't answer: db down"));
   }
 
   @Test
