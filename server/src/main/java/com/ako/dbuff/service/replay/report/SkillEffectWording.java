@@ -1,27 +1,47 @@
 package com.ako.dbuff.service.replay.report;
 
+import com.ako.dbuff.service.replay.analysis.skill.HookAspect;
+import com.ako.dbuff.service.replay.analysis.skill.PromiseAspect;
+import com.ako.dbuff.service.replay.analysis.skill.SkillCatalogEntry;
+import com.ako.dbuff.service.replay.analysis.skill.TrapAspect;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * The words of one hero's stored skill effect figures, shared by the report section and the review
  * documents. The numbers are counts of judged casts, so a line says only what they show: a trap
- * count is a floor because the shard centre is estimated, and a hit in the dark is counted as the
+ * count is a floor because the trap's centre is estimated, and a hit in the dark is counted as the
  * data has it.
  */
 public final class SkillEffectWording {
-  public static final String FALSE_PROMISE = "false_promise";
-  public static final String MEAT_HOOK = "meat_hook";
-  public static final String ICE_SHARDS = "ice_shards";
+  private static final String MEAT_HOOK = "meat_hook";
+  private static final String ICE_SHARDS = "ice_shards";
+  private static final Set<String> WORDED_ASPECTS =
+      Set.of(HookAspect.NAME, TrapAspect.NAME, PromiseAspect.NAME);
 
   private static final int PERCENT = 100;
 
   private SkillEffectWording() {}
 
   /**
-   * The line of one hero and catalog entry; empty for an entry with no wording or with nothing to
+   * The aspect that words an entry's line: the first of its aspects that has a wording; empty for a
+   * key the catalog does not list.
+   */
+  public static Optional<String> aspect(List<SkillCatalogEntry> entries, String entryKey) {
+    return entries.stream()
+        .filter(e -> e.key().equals(entryKey))
+        .flatMap(e -> e.aspects().stream())
+        .filter(WORDED_ASPECTS::contains)
+        .findFirst();
+  }
+
+  /**
+   * The line of one hero and catalog entry; empty for an aspect with no wording or with nothing to
    * say.
    *
+   * @param aspect the aspect that words the line
    * @param entryKey the catalog entry
    * @param hero the hero as the report names him
    * @param skill the skill's name, used by the entries whose line names it
@@ -29,19 +49,25 @@ public final class SkillEffectWording {
    * @param figures the outcome counts stored with the row
    */
   public static Optional<String> line(
-      String entryKey, String hero, String skill, int castCount, Map<String, Integer> figures) {
-    if (entryKey == null || figures == null) {
+      String aspect,
+      String entryKey,
+      String hero,
+      String skill,
+      int castCount,
+      Map<String, Integer> figures) {
+    if (aspect == null || figures == null) {
       return Optional.empty();
     }
-    return switch (entryKey) {
-      case MEAT_HOOK -> hook(hero, figures);
-      case ICE_SHARDS -> trap(hero, skill, castCount, figures);
-      case FALSE_PROMISE -> promise(hero, skill, figures);
+    return switch (aspect) {
+      case HookAspect.NAME -> hook(entryKey, hero, skill, figures);
+      case TrapAspect.NAME -> trap(entryKey, hero, skill, castCount, figures);
+      case PromiseAspect.NAME -> promise(hero, skill, figures);
       default -> Optional.empty();
     };
   }
 
-  private static Optional<String> hook(String hero, Map<String, Integer> f) {
+  private static Optional<String> hook(
+      String entryKey, String hero, String skill, Map<String, Integer> f) {
     int hit = count(f, "SEEN_HIT");
     int seen = hit + count(f, "SEEN_MISS");
     int dark = count(f, "DARK_HIT");
@@ -49,13 +75,14 @@ public final class SkillEffectWording {
     if (seen + dark + saved == 0) {
       return Optional.empty();
     }
+    String cast = MEAT_HOOK.equals(entryKey) ? "hook" : skill + " cast";
     StringBuilder line = new StringBuilder(hero).append(": ");
     if (seen > 0) {
       line.append(
           "%d %s at seen enemies, %d hit (%d%%)"
-              .formatted(seen, seen == 1 ? "hook" : "hooks", hit, percent(hit, seen)));
+              .formatted(seen, seen == 1 ? cast : cast + "s", hit, percent(hit, seen)));
     } else {
-      line.append("no hook at a seen enemy");
+      line.append("no %s at a seen enemy".formatted(cast));
     }
     if (dark > 0) {
       line.append("; %d %s in the dark".formatted(dark, dark == 1 ? "hit" : "hits"));
@@ -67,7 +94,7 @@ public final class SkillEffectWording {
   }
 
   private static Optional<String> trap(
-      String hero, String skill, int casts, Map<String, Integer> f) {
+      String entryKey, String hero, String skill, int casts, Map<String, Integer> f) {
     int trapped = count(f, "TRAP");
     int missed = count(f, "MISS");
     if (trapped + missed == 0) {
@@ -82,7 +109,8 @@ public final class SkillEffectWording {
     if (missed > 0) {
       line.append("; %d %s missed a seen enemy".formatted(missed, missed == 1 ? "cast" : "casts"));
     }
-    return Optional.of(line.append(" (the shard centre is estimated).").toString());
+    String centre = ICE_SHARDS.equals(entryKey) ? "shard centre" : "centre";
+    return Optional.of(line.append(" (the %s is estimated).".formatted(centre)).toString());
   }
 
   private static Optional<String> promise(String hero, String skill, Map<String, Integer> f) {
