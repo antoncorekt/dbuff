@@ -123,7 +123,8 @@ class HookAspectTest {
             .attrib(
                 List.of(
                     new AbilityAttribute("hook_speed", List.of("1600")),
-                    new AbilityAttribute("abilitycastrange", List.of("1300"))))
+                    new AbilityAttribute("abilitycastrange", List.of("1300")),
+                    new AbilityAttribute("abilitychanneltime", List.of("1"))))
             .build();
     return judge(Optional.of(constant));
   }
@@ -325,6 +326,45 @@ class HookAspectTest {
     events.add(event(CombatEventKind.DAMAGE, CAST + 0.5, PUDGE, ENEMY, SKILL, 200));
 
     assertThat(outcomes()).containsExactly(HookAspect.SEEN_HIT);
+  }
+
+  @Test
+  void aDelayedSkillSeesAHitAfterTheDelayAndTheFlight() {
+    cast();
+    hookHit(ENEMY, 1.8);
+    frame(0, at(PUDGE_ID, 0, 0), at(ALLY_ID, 0, 100), at(ENEMY_ID, 900, 0));
+
+    assertThat(outcomes()).containsExactly(HookAspect.SEEN_MISS);
+
+    names = Map.of("speedAttribute", "hook_speed", "delayAttribute", "abilitychanneltime");
+    Outcome delayed = judge().getFirst();
+
+    assertThat(delayed.outcome()).isEqualTo(HookAspect.SEEN_HIT);
+    assertThat(delayed.numbers()).containsEntry("delay", 1.0);
+  }
+
+  @Test
+  void twoEnemiesHitByOneCastAreCounted() {
+    cast();
+    hookHit(ENEMY, 0.4);
+    hookHit(FAR_ENEMY, 0.6);
+    frame(
+        0, at(PUDGE_ID, 0, 0), at(ALLY_ID, 0, 100), at(ENEMY_ID, 600, 0), at(FAR_ENEMY_ID, 900, 0));
+
+    Outcome outcome = judge().getFirst();
+
+    assertThat(outcome.target()).isEqualTo(ENEMY);
+    assertThat(outcome.numbers()).containsEntry("heroesHit", 2.0);
+  }
+
+  @Test
+  void oneEnemyHitTwiceStoresNoHeroCount() {
+    cast();
+    hookHit(ENEMY, 0.4);
+    hookHit(ENEMY, 0.6);
+    frame(0, at(PUDGE_ID, 0, 0), at(ALLY_ID, 0, 100), at(ENEMY_ID, 900, 0));
+
+    assertThat(judge().getFirst().numbers()).doesNotContainKeys("heroesHit", "delay");
   }
 
   @Test

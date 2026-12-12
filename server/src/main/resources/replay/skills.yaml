@@ -48,3 +48,26 @@ entries:
       radiusAttribute: shard_width
       speedAttribute: shard_speed
       durationAttribute: shard_duration
+  - key: sacred_arrow
+    abilities: [mirana_arrow]
+    aspects: [hook]
+    parameters: { aimAngleDegrees: 8, fallbackHookRange: 3000 }
+    names:
+      speedAttribute: arrow_speed
+      rangeAttribute: arrow_range
+  - key: spear_of_mars
+    abilities: [mars_spear]
+    aspects: [hook]
+    parameters: { fallbackHookRange: 1200 }
+    names:
+      hitModifier: modifier_mars_spear_impale
+      speedAttribute: spear_speed
+      rangeAttribute: spear_range
+  - key: powershot
+    abilities: [windrunner_powershot]
+    aspects: [hook]
+    parameters: { aimAngleDegrees: 8, fallbackHookRange: 3000 }
+    names:
+      speedAttribute: arrow_speed
+      rangeAttribute: arrow_range
+      delayAttribute: abilitychanneltime

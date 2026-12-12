@@ -19,11 +19,12 @@ import java.util.Set;
 import org.springframework.stereotype.Component;
 
 /**
- * Judges a skill that pulls the first unit in a line (Meat Hook). The replay says no team sees a
- * hero, so an enemy counts as seen when he stood within {@code seenRange} of a living allied hero
- * other than the caster at the cast; a hit without a frame or without the target in it is not
- * counted. An enemy hit is a seen or a dark hit; a miss counts only when a seen enemy was aimed at;
- * an ally hit counts only as a save; creep and farming hooks are not counted.
+ * Judges a skill shot in a line from the caster (Meat Hook, an arrow, a spear), which may fly only
+ * after a delay. The replay says no team sees a hero, so an enemy counts as seen when he stood
+ * within {@code seenRange} of a living allied hero other than the caster at the cast; a hit without
+ * a frame or without the target in it is not counted. The first hero hit decides: an enemy hit is a
+ * seen or a dark hit; a miss counts only when a seen enemy was aimed at; an ally hit counts only as
+ * a save; creep and farming casts are not counted.
  */
 @Component
 public class HookAspect implements SkillAspect {
@@ -48,6 +49,9 @@ public class HookAspect implements SkillAspect {
   private static final String HIT_MODIFIER = "hitModifier";
   private static final String SPEED_ATTRIBUTE = "speedAttribute";
   private static final String RANGE_ATTRIBUTE = "rangeAttribute";
+  private static final String DELAY_ATTRIBUTE = "delayAttribute";
+  private static final String DELAY = "delay";
+  private static final String HEROES_HIT = "heroesHit";
   private static final String CAST_RANGE = "abilitycastrange";
   private static final double HP_LOOKBACK_SECONDS = 3;
   private static final double MAX_HP_WINDOW_SECONDS = 120;
@@ -80,7 +84,7 @@ public class HookAspect implements SkillAspect {
 
   @Override
   public Set<String> nameKeys() {
-    return Set.of(HIT_MODIFIER, SPEED_ATTRIBUTE, RANGE_ATTRIBUTE);
+    return Set.of(HIT_MODIFIER, SPEED_ATTRIBUTE, RANGE_ATTRIBUTE, DELAY_ATTRIBUTE);
   }
 
   @Override
@@ -123,11 +127,18 @@ public class HookAspect implements SkillAspect {
         context
             .attribute(cast.ability(), rangeAttribute, cast.level())
             .orElse(fallbackRange(context));
-    double window = window(context, cast, range);
     Map<String, Double> numbers = new LinkedHashMap<>();
     numbers.put("level", (double) cast.level());
     numbers.put("range", range);
-    Optional<CombatEvent> hit = firstHit(context, cast, window);
+    OptionalDouble delay = context.namedAttribute(cast.ability(), DELAY_ATTRIBUTE, cast.level());
+    delay.ifPresent(seconds -> numbers.put(DELAY, seconds));
+    List<CombatEvent> hits =
+        heroHits(context, cast, delay.orElse(0) + flightWindow(context, cast, range));
+    Optional<CombatEvent> hit = hits.stream().findFirst();
+    long enemiesHit = enemiesHit(context, hits);
+    if (enemiesHit > 1) {
+      numbers.put(HEROES_HIT, (double) enemiesHit);
+    }
     Optional<Frame> frame = frameAt(view, snapshots, caster, cast);
     Set<Integer> seen = frame.map(f -> seenEnemies(context, view, f.snapshot())).orElse(Set.of());
     numbers.put("seenEnemies", (double) seen.size());
@@ -164,14 +175,14 @@ public class HookAspect implements SkillAspect {
     return context.parameter(FALLBACK_RANGE, 1300);
   }
 
-  private static double window(SkillContext context, Cast cast, double range) {
+  private static double flightWindow(SkillContext context, Cast cast, double range) {
     OptionalDouble speed = context.namedAttribute(cast.ability(), SPEED_ATTRIBUTE, cast.level());
     return speed.isPresent() && speed.getAsDouble() > 0
         ? range / speed.getAsDouble() + context.parameter(EXTRA_SECONDS, 0.3)
         : context.parameter(FALLBACK_SECONDS, 1.5);
   }
 
-  private static Optional<CombatEvent> firstHit(SkillContext context, Cast cast, double window) {
+  private static List<CombatEvent> heroHits(SkillContext context, Cast cast, double window) {
     String caster = context.caster().name();
     Optional<String> modifier = context.name(HIT_MODIFIER);
     return context.match().events().stream()
@@ -183,7 +194,17 @@ public class HookAspect implements SkillAspect {
                     && e.targetIsRealHero()
                     && context.match().hero(e.target()).isPresent()
                     && isHookRow(e, cast, modifier))
-        .min(Comparator.comparingDouble(CombatEvent::gameSecond));
+        .sorted(Comparator.comparingDouble(CombatEvent::gameSecond))
+        .toList();
+  }
+
+  private static long enemiesHit(SkillContext context, List<CombatEvent> hits) {
+    return hits.stream()
+        .map(CombatEvent::target)
+        .distinct()
+        .map(name -> context.match().hero(name).orElseThrow())
+        .filter(h -> h.team() != context.caster().team())
+        .count();
   }
 
   private static boolean isHookRow(CombatEvent e, Cast cast, Optional<String> modifier) {
