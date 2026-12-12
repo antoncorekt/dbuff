@@ -33,10 +33,13 @@ public class TrapAspect implements SkillAspect {
   public static final String MISS = "MISS";
   public static final String NOT_COUNTED = "NOT_COUNTED";
 
-  private static final String RANGE = "abilitycastrange";
-  private static final String RADIUS = "shard_width";
-  private static final String SPEED = "shard_speed";
-  private static final String DURATION = "shard_duration";
+  private static final String RANGE_ATTRIBUTE = "rangeAttribute";
+  private static final String RADIUS_ATTRIBUTE = "radiusAttribute";
+  private static final String DURATION_ATTRIBUTE = "durationAttribute";
+  private static final String SPEED_ATTRIBUTE = "speedAttribute";
+  private static final String CAST_RANGE = "abilitycastrange";
+  private static final String RADIUS = "radius";
+  private static final String DURATION = "duration";
   private static final String SEEN_RANGE = "seenRange";
   private static final String FALLBACK_RANGE = "fallbackShardRange";
   private static final String FALLBACK_RADIUS = "fallbackShardRadius";
@@ -71,6 +74,11 @@ public class TrapAspect implements SkillAspect {
   @Override
   public Set<String> parameterNames() {
     return PARAMETERS;
+  }
+
+  @Override
+  public Set<String> nameKeys() {
+    return Set.of(RANGE_ATTRIBUTE, RADIUS_ATTRIBUTE, DURATION_ATTRIBUTE, SPEED_ATTRIBUTE);
   }
 
   @Override
@@ -129,17 +137,20 @@ public class TrapAspect implements SkillAspect {
   }
 
   private Ring ring(SkillContext context, Cast cast, HeroPoint from, int facing) {
+    String rangeAttribute = context.name(RANGE_ATTRIBUTE).orElse(CAST_RANGE);
+    String radiusAttribute = context.name(RADIUS_ATTRIBUTE).orElse(RADIUS);
+    String durationAttribute = context.name(DURATION_ATTRIBUTE).orElse(DURATION);
     double range =
         context
-            .attribute(cast.ability(), RANGE, cast.level())
+            .attribute(cast.ability(), rangeAttribute, cast.level())
             .orElse(context.parameter(FALLBACK_RANGE, 1200));
     double radius =
         context
-            .attribute(cast.ability(), RADIUS, cast.level())
+            .attribute(cast.ability(), radiusAttribute, cast.level())
             .orElse(context.parameter(FALLBACK_RADIUS, 200));
-    double speed = positive(context.attribute(cast.ability(), SPEED, cast.level()));
+    double speed = positive(context.namedAttribute(cast.ability(), SPEED_ATTRIBUTE, cast.level()));
     speed = speed > 0 ? speed : context.parameter(FALLBACK_SPEED, 1200);
-    double duration = positive(context.attribute(cast.ability(), DURATION, cast.level()));
+    double duration = positive(context.attribute(cast.ability(), durationAttribute, cast.level()));
     duration = duration > 0 ? duration : context.parameter(FALLBACK_SECONDS, 7);
     double form = cast.second() + range / speed;
     double yaw = Math.toRadians(facing);
