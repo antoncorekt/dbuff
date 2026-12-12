@@ -2,10 +2,12 @@ package com.ako.dbuff.service.replay.analysis.skill;
 
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 
 class SkillCatalogFileTest {
 
@@ -81,6 +83,19 @@ class SkillCatalogFileTest {
         .extracting(SkillCatalogEntry::key)
         .containsExactly("false_promise", "meat_hook", "ice_shards");
     assertThat(file.entries().getFirst().abilities()).containsExactly("oracle_false_promise");
+    assertThat(file.entries())
+        .extracting(SkillCatalogEntry::key, SkillCatalogEntry::names)
+        .contains(
+            tuple("false_promise", Map.of("timerModifier", "modifier_oracle_false_promise_timer")),
+            tuple(
+                "meat_hook",
+                Map.of("hitModifier", "modifier_pudge_meat_hook", "speedAttribute", "hook_speed")),
+            tuple(
+                "ice_shards",
+                Map.of(
+                    "radiusAttribute", "shard_width",
+                    "speedAttribute", "shard_speed",
+                    "durationAttribute", "shard_duration")));
   }
 
   @Test
