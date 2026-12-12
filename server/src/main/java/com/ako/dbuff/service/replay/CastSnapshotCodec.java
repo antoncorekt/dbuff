@@ -16,7 +16,9 @@ import java.util.Map;
 /** Packs the cast snapshots into one compressed blob: a table of ability names, then frames. */
 public final class CastSnapshotCodec {
   /** Bumped whenever the layout or the meaning of a field changes. */
-  public static final int VERSION = 1;
+  public static final int VERSION = 2;
+
+  private static final int VERSION_WITHOUT_UNITS = 1;
 
   private static final double CENTISECONDS = 100.0;
 
@@ -55,6 +57,12 @@ public final class CastSnapshotCodec {
           out.writeShort(h.y());
           out.writeBoolean(h.alive());
         }
+        out.writeByte(s.units().size());
+        for (CastSnapshot.UnitPoint u : s.units()) {
+          checkRange(u);
+          out.writeShort(u.x());
+          out.writeShort(u.y());
+        }
       }
     } catch (IOException e) {
       throw new UncheckedIOException(e);
@@ -63,21 +71,26 @@ public final class CastSnapshotCodec {
   }
 
   private static void checkRange(CastSnapshot.HeroPoint h) {
-    if (h.playerId() < 0
-        || h.playerId() > Byte.MAX_VALUE
-        || h.x() < Short.MIN_VALUE
-        || h.x() > Short.MAX_VALUE
-        || h.y() < Short.MIN_VALUE
-        || h.y() > Short.MAX_VALUE) {
+    if (h.playerId() < 0 || h.playerId() > Byte.MAX_VALUE || !fits(h.x()) || !fits(h.y())) {
       throw new IllegalArgumentException("Hero point does not fit the format: " + h);
     }
+  }
+
+  private static void checkRange(CastSnapshot.UnitPoint u) {
+    if (!fits(u.x()) || !fits(u.y())) {
+      throw new IllegalArgumentException("Unit point does not fit the format: " + u);
+    }
+  }
+
+  private static boolean fits(int coordinate) {
+    return coordinate >= Short.MIN_VALUE && coordinate <= Short.MAX_VALUE;
   }
 
   public static List<CastSnapshot> decode(byte[] blob) {
     try (DataInputStream in =
         new DataInputStream(new ZstdInputStream(new ByteArrayInputStream(blob)))) {
       int version = in.readInt();
-      if (version != VERSION) {
+      if (version != VERSION && version != VERSION_WITHOUT_UNITS) {
         throw new IllegalArgumentException("Cast snapshot blob has version " + version);
       }
       String[] table = new String[in.readInt()];
@@ -99,11 +112,23 @@ public final class CastSnapshotCodec {
               new CastSnapshot.HeroPoint(
                   in.readUnsignedByte(), in.readShort(), in.readShort(), in.readBoolean()));
         }
-        snapshots.add(new CastSnapshot(ability, castSecond, second, casterId, facing, heroes));
+        List<CastSnapshot.UnitPoint> units =
+            version == VERSION_WITHOUT_UNITS ? List.of() : readUnits(in);
+        snapshots.add(
+            new CastSnapshot(ability, castSecond, second, casterId, facing, heroes, units));
       }
       return snapshots;
     } catch (IOException e) {
       throw new UncheckedIOException(e);
     }
+  }
+
+  private static List<CastSnapshot.UnitPoint> readUnits(DataInputStream in) throws IOException {
+    int count = in.readUnsignedByte();
+    List<CastSnapshot.UnitPoint> units = new ArrayList<>(count);
+    for (int i = 0; i < count; i++) {
+      units.add(new CastSnapshot.UnitPoint(in.readShort(), in.readShort()));
+    }
+    return units;
   }
 }

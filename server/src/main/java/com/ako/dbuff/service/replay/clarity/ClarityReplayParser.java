@@ -25,6 +25,7 @@ import skadistats.clarity.model.CombatLogEntry;
 import skadistats.clarity.model.Entity;
 import skadistats.clarity.model.FieldPath;
 import skadistats.clarity.processor.entities.Entities;
+import skadistats.clarity.processor.entities.OnEntityCreated;
 import skadistats.clarity.processor.entities.OnEntityUpdated;
 import skadistats.clarity.processor.entities.UsesEntities;
 import skadistats.clarity.processor.gameevents.OnCombatLogEntry;
@@ -43,13 +44,14 @@ import skadistats.clarity.wire.dota.common.proto.DOTACombatLog.DOTA_COMBATLOG_TY
 @Slf4j
 @Component
 public class ClarityReplayParser implements ReplayParser {
-  static final String CLARITY_VERSION = "5.0.1-5";
+  static final String CLARITY_VERSION = "5.0.1-6";
 
   private final Map<Long, DraftReaderFactory<AbilityDraftFacts>> draftReaders;
   private final Map<Long, DraftReaderFactory<HeroDraftFacts>> heroDraftReaders;
 
   private final Set<String> chargeItems;
   private final Set<String> snapshotAbilities;
+  private final Set<String> snapshotUnitAbilities;
 
   public ClarityReplayParser(
       List<DraftReaderFactory<AbilityDraftFacts>> draftReaders,
@@ -57,6 +59,7 @@ public class ClarityReplayParser implements ReplayParser {
       ReplayProcessingProperties properties) {
     this.chargeItems = Set.copyOf(properties.getChargeItems());
     this.snapshotAbilities = Set.copyOf(properties.getSnapshotAbilities());
+    this.snapshotUnitAbilities = Set.copyOf(properties.getSnapshotUnitAbilities());
     this.draftReaders = byMode(draftReaders);
     this.heroDraftReaders = byMode(heroDraftReaders);
   }
@@ -86,7 +89,8 @@ public class ClarityReplayParser implements ReplayParser {
             readerFor(draftReaders, mode),
             readerFor(heroDraftReaders, mode),
             chargeItems,
-            snapshotAbilities);
+            snapshotAbilities,
+            snapshotUnitAbilities);
     try {
       new SimpleRunner(new MappedFileSource(demoFile.toString())).runWith(collector);
     } catch (Exception e) {
@@ -176,12 +180,17 @@ public class ClarityReplayParser implements ReplayParser {
         DraftReader<AbilityDraftFacts> draftReader,
         DraftReader<HeroDraftFacts> heroDraftReader,
         Set<String> chargeItems,
-        Set<String> snapshotAbilities) {
+        Set<String> snapshotAbilities,
+        Set<String> snapshotUnitAbilities) {
       this.cancelled = cancelled;
       this.chargeItems = chargeItems;
       this.castSnapshots =
           new CastSnapshotRecorder(
-              () -> Controllers.read(entities), CastSnapshotRecorder::heroName, snapshotAbilities);
+              () -> Controllers.read(entities),
+              CastSnapshotRecorder::heroName,
+              snapshotAbilities,
+              snapshotUnitAbilities,
+              handle -> entities.getByHandle(handle));
       this.draftReader = draftReader;
       this.heroDraftReader = heroDraftReader;
     }
@@ -211,6 +220,12 @@ public class ClarityReplayParser implements ReplayParser {
             entry.getTimestamp(),
             clock.gameTick(tickNow));
       }
+    }
+
+    /** Skills leave their thinkers as plain NPCs; the recorder picks the ones it wants. */
+    @OnEntityCreated(classPattern = "^CDOTA_BaseNPC$")
+    public void unitCreated(Entity unit) {
+      castSnapshots.unitCreated(unit, clock.gameTick(tickNow));
     }
 
     @OnEntityUpdated(classPattern = "CDOTAGamerulesProxy")
