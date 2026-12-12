@@ -44,6 +44,7 @@ class HookAspectTest {
   private final HookAspect aspect = new HookAspect();
   private Map<String, String> names =
       Map.of("hitModifier", HOOK_MODIFIER, "speedAttribute", "hook_speed");
+  private Map<String, Double> parameters = Map.of();
 
   private static CombatEvent event(
       CombatEventKind kind,
@@ -70,7 +71,11 @@ class HookAspectTest {
   }
 
   private void frame(int facing, HeroPoint... heroes) {
-    snapshots.add(new CastSnapshot(SKILL, CAST, CAST, PUDGE_ID, facing, List.of(heroes)));
+    frameAfter(0, facing, heroes);
+  }
+
+  private void frameAfter(double seconds, int facing, HeroPoint... heroes) {
+    snapshots.add(new CastSnapshot(SKILL, CAST, CAST + seconds, PUDGE_ID, facing, List.of(heroes)));
   }
 
   private static HeroPoint at(int id, int x, int y) {
@@ -108,7 +113,7 @@ class HookAspectTest {
             hero(6, FAR_ENEMY_ID, FAR_ENEMY, DIRE));
     Match match = new Match(heroes, events, fights, name -> constant, () -> snapshots);
     SkillCatalogEntry entry =
-        new SkillCatalogEntry("meat_hook", List.of(SKILL), List.of("hook"), Map.of(), names);
+        new SkillCatalogEntry("meat_hook", List.of(SKILL), List.of("hook"), parameters, names);
     return aspect.judge(
         new SkillContext(
             match,
@@ -365,6 +370,30 @@ class HookAspectTest {
     frame(0, at(PUDGE_ID, 0, 0), at(ALLY_ID, 0, 100), at(ENEMY_ID, 900, 0));
 
     assertThat(judge().getFirst().numbers()).doesNotContainKeys("heroesHit", "delay");
+  }
+
+  @Test
+  void theAimIsTheFacingThatLongAfterTheCastFromTheCastPositions() {
+    cast();
+    frame(90, at(PUDGE_ID, 0, 0), at(ALLY_ID, 0, 100), at(ENEMY_ID, 900, 0));
+    frameAfter(0.2, 180, at(PUDGE_ID, 0, 0), at(ENEMY_ID, 900, 0));
+    frameAfter(0.4, 0, at(PUDGE_ID, 0, 0), at(ENEMY_ID, 0, 3000));
+
+    assertThat(outcomes()).containsExactly(HookAspect.NOT_COUNTED);
+
+    parameters = Map.of("aimFacingSeconds", 0.4);
+
+    assertThat(outcomes()).containsExactly(HookAspect.SEEN_MISS);
+  }
+
+  @Test
+  void withoutALaterFrameTheAimIsTheFacingAtTheCast() {
+    parameters = Map.of("aimFacingSeconds", 0.4);
+    cast();
+    frame(0, at(PUDGE_ID, 0, 0), at(ALLY_ID, 0, 100), at(ENEMY_ID, 900, 0));
+    frameAfter(0.2, 90, at(PUDGE_ID, 0, 0), at(ENEMY_ID, 900, 0));
+
+    assertThat(outcomes()).containsExactly(HookAspect.SEEN_MISS);
   }
 
   @Test

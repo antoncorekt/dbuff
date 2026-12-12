@@ -24,7 +24,9 @@ import org.springframework.stereotype.Component;
  * within {@code seenRange} of a living allied hero other than the caster at the cast; a hit without
  * a frame or without the target in it is not counted. The first hero hit decides: an enemy hit is a
  * seen or a dark hit; a miss counts only when a seen enemy was aimed at; an ally hit counts only as
- * a save; creep and farming casts are not counted.
+ * a save; creep and farming casts are not counted. The aim is the caster's facing at the cast; an
+ * entry whose caster is still turning then sets {@code aimFacingSeconds} to read it that much
+ * later.
  */
 @Component
 public class HookAspect implements SkillAspect {
@@ -39,6 +41,7 @@ public class HookAspect implements SkillAspect {
   private static final String SEEN_RANGE = "seenRange";
   private static final String AIM_RANGE_BONUS = "aimRangeBonus";
   private static final String AIM_ANGLE = "aimAngleDegrees";
+  private static final String AIM_FACING_SECONDS = "aimFacingSeconds";
   private static final String EXTRA_SECONDS = "hitExtraSeconds";
   private static final String FALLBACK_SECONDS = "fallbackWindowSeconds";
   private static final String FALLBACK_RANGE = "fallbackHookRange";
@@ -64,6 +67,7 @@ public class HookAspect implements SkillAspect {
           SEEN_RANGE,
           AIM_RANGE_BONUS,
           AIM_ANGLE,
+          AIM_FACING_SECONDS,
           EXTRA_SECONDS,
           FALLBACK_SECONDS,
           FALLBACK_RANGE,
@@ -117,7 +121,7 @@ public class HookAspect implements SkillAspect {
     return out;
   }
 
-  private record Frame(CastSnapshot snapshot, Optional<HeroPoint> caster) {}
+  private record Frame(CastSnapshot snapshot, Optional<HeroPoint> caster, int facing) {}
 
   private Outcome judgeCast(
       SkillContext context, SnapshotView view, Cast cast, List<CastSnapshot> snapshots) {
@@ -139,7 +143,8 @@ public class HookAspect implements SkillAspect {
     if (enemiesHit > 1) {
       numbers.put(HEROES_HIT, (double) enemiesHit);
     }
-    Optional<Frame> frame = frameAt(view, snapshots, caster, cast);
+    Optional<Frame> frame =
+        frameAt(view, snapshots, caster, cast, context.parameter(AIM_FACING_SECONDS, 0));
     Set<Integer> seen = frame.map(f -> seenEnemies(context, view, f.snapshot())).orElse(Set.of());
     numbers.put("seenEnemies", (double) seen.size());
     if (frame.isEmpty()) {
@@ -214,10 +219,23 @@ public class HookAspect implements SkillAspect {
   }
 
   private static Optional<Frame> frameAt(
-      SnapshotView view, List<CastSnapshot> snapshots, Hero caster, Cast cast) {
-    return view.framesOf(snapshots, cast).stream()
+      SnapshotView view, List<CastSnapshot> snapshots, Hero caster, Cast cast, double facingAfter) {
+    List<CastSnapshot> frames = view.framesOf(snapshots, cast);
+    return frames.stream()
         .findFirst()
-        .map(s -> new Frame(s, view.point(s, caster.playerId())));
+        .map(s -> new Frame(s, view.point(s, caster.playerId()), facingAfter(frames, facingAfter)));
+  }
+
+  /** The facing that long after the first frame; the first frame's when no later one has it. */
+  private static int facingAfter(List<CastSnapshot> frames, double seconds) {
+    CastSnapshot atCast = frames.getFirst();
+    double from = atCast.second() + seconds - SnapshotView.SNAPSHOT_MATCH_SECONDS;
+    return frames.stream()
+        .filter(f -> f.second() >= from)
+        .findFirst()
+        .map(CastSnapshot::facing)
+        .filter(facing -> facing != CastSnapshot.NO_FACING)
+        .orElse(atCast.facing());
   }
 
   private static Set<Integer> seenEnemies(
@@ -238,7 +256,7 @@ public class HookAspect implements SkillAspect {
       Set<Integer> seen,
       double range,
       Map<String, Double> numbers) {
-    if (frame.caster().isEmpty() || frame.snapshot().facing() == CastSnapshot.NO_FACING) {
+    if (frame.caster().isEmpty() || frame.facing() == CastSnapshot.NO_FACING) {
       return Optional.empty();
     }
     HeroPoint from = frame.caster().get();
@@ -248,7 +266,7 @@ public class HookAspect implements SkillAspect {
         .filter(h -> seen.contains(h.playerId()))
         .map(h -> Map.entry(h, Math.hypot(h.x() - from.x(), h.y() - from.y())))
         .filter(e -> e.getValue() <= reach)
-        .map(e -> Map.entry(e.getKey(), angleBetween(frame.snapshot().facing(), from, e.getKey())))
+        .map(e -> Map.entry(e.getKey(), angleBetween(frame.facing(), from, e.getKey())))
         .filter(e -> e.getValue() <= maxAngle)
         .min(Map.Entry.comparingByValue())
         .flatMap(
