@@ -18,8 +18,6 @@ import skadistats.clarity.source.MappedFileSource;
 
 @UsesEntities
 public class SkillCastProbe {
-  static final Set<String> SKILLS =
-      Set.of("pudge_meat_hook", "tusk_ice_shards", "oracle_false_promise");
   static final Pattern PROPS =
       Pattern.compile("Visib|Tagged|Rotation|angRot|m_ang|CBodyComponent", Pattern.CASE_INSENSITIVE);
   static final Pattern WIDER =
@@ -28,10 +26,19 @@ public class SkillCastProbe {
       Pattern.compile("Unit|Owner|Name|Die|Life|Expire|Parent", Pattern.CASE_INSENSITIVE);
   static final int TICKS_PER_SECOND = 30;
 
-  record Cast(int tick, float time, String attacker, String skill) {}
+  record Cast(
+      int tick,
+      float time,
+      String attacker,
+      String skill,
+      List<String> modifiers,
+      List<Float> damageDelays,
+      Set<String> heroTargets) {}
 
   @Insert Entities entities;
 
+  final Set<String> abilities;
+  final int windowSeconds;
   final List<Cast> casts = new ArrayList<>();
   final Map<String, Integer> lastSeen = new HashMap<>();
   final Map<String, Object> lastCell = new HashMap<>();
@@ -39,8 +46,15 @@ public class SkillCastProbe {
   final Map<String, Integer> updates = new TreeMap<>();
   boolean dumped;
   final Map<Integer, Integer> watched = new HashMap<>();
+  final List<Entity> createdThisTick = new ArrayList<>();
+  int createdTick;
 
-  Cast activeCast(float time, int windowSeconds) {
+  SkillCastProbe(Set<String> abilities, int windowSeconds) {
+    this.abilities = abilities;
+    this.windowSeconds = windowSeconds;
+  }
+
+  Cast activeCast(float time) {
     for (int i = casts.size() - 1; i >= 0; i--) {
       Cast c = casts.get(i);
       if (time - c.time() > windowSeconds) return null;
@@ -57,8 +71,11 @@ public class SkillCastProbe {
     int tick = ctx.getTick();
     switch (type) {
       case "DOTA_COMBATLOG_ABILITY" -> {
-        if (!SKILLS.contains(infl)) return;
-        casts.add(new Cast(tick, t, String.valueOf(c.getAttackerName()), infl));
+        if (!abilities.contains(infl)) return;
+        casts.add(
+            new Cast(
+                tick, t, String.valueOf(c.getAttackerName()), infl,
+                new ArrayList<>(), new ArrayList<>(), new TreeSet<>()));
         System.out.printf(
             "(a) tick=%d t=%.1f attacker=%s target=%s ability=%s loc=(%.0f,%.0f) value=%d%n",
             tick, t, c.getAttackerName(), c.getTargetName(), infl,
@@ -69,7 +86,8 @@ public class SkillCastProbe {
         }
       }
       case "DOTA_COMBATLOG_MODIFIER_ADD", "DOTA_COMBATLOG_MODIFIER_REMOVE" -> {
-        Cast cast = activeCast(t, infl.contains("false_promise") ? 12 : 3);
+        if (type.endsWith("_ADD") && c.isTargetHero()) addCasterModifier(c, infl, t);
+        Cast cast = activeCast(t);
         if (cast != null)
           System.out.printf(
               "(b) %s tick=%d dt=%.1f cast=%s modifier=%s attacker=%s target=%s duration=%.1f loc=(%.0f,%.0f)%n",
@@ -78,9 +96,8 @@ public class SkillCastProbe {
               c.getLocationX(), c.getLocationY());
       }
       case "DOTA_COMBATLOG_DAMAGE", "DOTA_COMBATLOG_HEAL" -> {
-        boolean match = SKILLS.stream().anyMatch(s -> infl.contains(s.substring(s.indexOf('_') + 1)));
-        Cast cast = activeCast(t, 12);
-        if (match || (cast != null && infl.contains("false_promise")))
+        if (type.endsWith("_DAMAGE")) addDamage(c, infl, t);
+        if (abilities.stream().anyMatch(infl::contains))
           System.out.printf(
               "(f) %s tick=%d t=%.1f inflictor=%s attacker=%s target=%s value=%d health=%d%n",
               type.substring(type.lastIndexOf('_') + 1), tick, t, infl,
@@ -90,34 +107,93 @@ public class SkillCastProbe {
     }
   }
 
-  @OnEntityCreated
-  public void created(Context ctx, Entity e) {
-    if (casts.isEmpty()) return;
-    int tick = ctx.getTick();
+  boolean inWindow(Cast cast, float time) {
+    return time >= cast.time() && time - cast.time() <= windowSeconds;
+  }
+
+  void addCasterModifier(CombatLogEntry c, String modifier, float t) {
+    String attacker = String.valueOf(c.getAttackerName());
+    for (Cast cast : casts)
+      if (inWindow(cast, t) && cast.attacker().equals(attacker))
+        cast.modifiers()
+            .add(
+                String.format(
+                    "modifier=%s dt=%.2f duration=%.1f stun=%.2f target=%s illusion=%b teams=%d/%d",
+                    modifier, t - cast.time(), c.getModifierDuration(), c.getStunDuration(),
+                    c.getTargetName(), c.isTargetIllusion(), c.getAttackerTeam(), c.getTargetTeam()));
+  }
+
+  void addDamage(CombatLogEntry c, String ability, float t) {
+    String attacker = String.valueOf(c.getAttackerName());
     for (int i = casts.size() - 1; i >= 0; i--) {
-      Cast c = casts.get(i);
-      if (tick - c.tick() > 2 * TICKS_PER_SECOND) break;
-      String cls = e.getDtClass().getDtName();
-      if (cls.startsWith("CDOTA_Unit_Hero_")) return;
-      watched.put(e.getIndex(), tick);
-      if (cls.equals("CDOTA_BaseNPC")) {
-        Iterator<FieldPath> pit = e.getState().fieldPathIterator();
-        StringBuilder sb = new StringBuilder();
-        while (pit.hasNext()) {
-          String pn = e.getNameForFieldPath(pit.next());
-          if (UNIT_PROPS.matcher(pn).find() && !pn.startsWith("CBodyComponent"))
-            sb.append(pn).append('=').append(String.valueOf((Object) e.getProperty(pn))).append(' ');
-        }
-        System.out.println("(c)   props: " + sb);
-      }
-      System.out.printf(
-          "(c) tick=%d dt=%.2fs cast=%s class=%s name=%s pos=(%s,%s,%s) cell=(%s,%s) lifetime=%s%n",
-          tick, (tick - c.tick()) / (double) TICKS_PER_SECOND, c.skill(), cls,
-          prop(e, "m_iName"), prop(e, "CBodyComponent.m_vecX"), prop(e, "CBodyComponent.m_vecY"),
-          prop(e, "CBodyComponent.m_vecZ"), prop(e, "CBodyComponent.m_cellX"),
-          prop(e, "CBodyComponent.m_cellY"), lifetime(e));
+      Cast cast = casts.get(i);
+      if (!cast.skill().equals(ability) || !cast.attacker().equals(attacker)) continue;
+      if (!inWindow(cast, t)) return;
+      cast.damageDelays().add(t - cast.time());
+      if (c.isTargetHero() && !c.isTargetIllusion()) cast.heroTargets().add(c.getTargetName());
       return;
     }
+  }
+
+  void printCasts() {
+    Map<String, Float> previous = new HashMap<>();
+    for (int i = 0; i < casts.size(); i++) {
+      Cast c = casts.get(i);
+      Float last = previous.put(c.attacker() + " " + c.skill(), c.time());
+      String cast = String.format("cast#%d t=%.2f %s %s", i, c.time(), c.skill(), c.attacker());
+      System.out.printf(
+          "(f/cast) %s sincePrevious=%s firstDamageDelay=%s heroTargets=%d %s%n",
+          cast,
+          last == null ? "-" : String.format("%.2f", c.time() - last),
+          c.damageDelays().isEmpty() ? "none" : String.format("%.2f", c.damageDelays().get(0)),
+          c.heroTargets().size(),
+          c.heroTargets());
+      c.modifiers().forEach(m -> System.out.println("(b/cast) " + cast + " " + m));
+    }
+  }
+
+  @OnEntityCreated
+  public void created(Context ctx, Entity e) {
+    if (e.getDtClass().getDtName().startsWith("CDOTA_Unit_Hero_")) return;
+    createdTick = ctx.getTick();
+    createdThisTick.add(e);
+  }
+
+  // Reported on the next tick: a cast's combat log row can follow the entities of its tick.
+  void reportCreated(int tick) {
+    if (tick == createdTick) return;
+    if (!casts.isEmpty()) {
+      Cast c = casts.get(casts.size() - 1);
+      if (createdTick - c.tick() <= windowSeconds * TICKS_PER_SECOND)
+        createdThisTick.forEach(e -> report(createdTick, e, c));
+    }
+    createdThisTick.clear();
+  }
+
+  void report(int tick, Entity e, Cast c) {
+    String cls = e.getDtClass().getDtName();
+    watched.put(e.getIndex(), tick);
+    if (cls.equals("CDOTA_BaseNPC")) {
+      Iterator<FieldPath> pit = e.getState().fieldPathIterator();
+      StringBuilder sb = new StringBuilder();
+      while (pit.hasNext()) {
+        String pn = e.getNameForFieldPath(pit.next());
+        if (UNIT_PROPS.matcher(pn).find() && !pn.startsWith("CBodyComponent"))
+          sb.append(pn).append('=').append(String.valueOf((Object) e.getProperty(pn))).append(' ');
+      }
+      Entity owner =
+          e.hasProperty("m_hOwnerEntity")
+              ? entities.getByHandle(e.getProperty("m_hOwnerEntity"))
+              : null;
+      System.out.println(
+          "(c)   props: " + sb + "ownerClass=" + (owner == null ? "-" : owner.getDtClass().getDtName()));
+    }
+    System.out.printf(
+        "(c) tick=%d dt=%.2fs cast=%s class=%s index=%d name=%s pos=(%s,%s,%s) cell=(%s,%s) lifetime=%s%n",
+        tick, (tick - c.tick()) / (double) TICKS_PER_SECOND, c.skill(), cls, e.getIndex(),
+        prop(e, "m_iName"), prop(e, "CBodyComponent.m_vecX"), prop(e, "CBodyComponent.m_vecY"),
+        prop(e, "CBodyComponent.m_vecZ"), prop(e, "CBodyComponent.m_cellX"),
+        prop(e, "CBodyComponent.m_cellY"), lifetime(e));
   }
 
   @OnEntityDeleted
@@ -179,6 +255,7 @@ public class SkillCastProbe {
   public void tick(Context ctx, boolean synthetic) {
     if (synthetic) return;
     int tick = ctx.getTick();
+    reportCreated(tick);
     entities.stream()
         .filter(e -> e.getDtClass().getDtName().startsWith("CDOTA_Unit_Hero_"))
         .forEach(
@@ -201,8 +278,15 @@ public class SkillCastProbe {
   }
 
   public static void main(String[] args) throws Exception {
-    var probe = new SkillCastProbe();
+    if (args.length < 2) {
+      System.err.println("usage: <dem> <ability>[,<ability>...] [windowSeconds]");
+      System.exit(1);
+    }
+    var probe =
+        new SkillCastProbe(
+            Set.of(args[1].split(",")), args.length > 2 ? Integer.parseInt(args[2]) : 3);
     new SimpleRunner(new MappedFileSource(args[0])).runWith(probe);
+    probe.printCasts();
     System.out.println("(e) position-change gaps in ticks (gap -> count)");
     probe.gaps.forEach((k, v) -> System.out.println("(e)   " + k + "\t" + v));
     System.out.println("(e) position updates per hero: " + probe.updates);
