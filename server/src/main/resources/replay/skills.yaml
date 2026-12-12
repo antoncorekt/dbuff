@@ -71,3 +71,16 @@ entries:
       speedAttribute: arrow_speed
       rangeAttribute: arrow_range
       delayAttribute: abilitychanneltime
+  - key: kinetic_field
+    abilities: [disruptor_kinetic_field]
+    aspects: [trap]
+    parameters:
+      trapRetreatDegrees: 180
+      fallbackShardRange: 900
+      fallbackShardRadius: 350
+      fallbackShardSeconds: 3.8
+    names:
+      radiusAttribute: radius
+      durationAttribute: duration
+      delayAttribute: formation_time
+      centreModifier: modifier_disruptor_kinetic_field

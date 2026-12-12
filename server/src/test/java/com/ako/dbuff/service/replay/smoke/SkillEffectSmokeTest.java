@@ -24,7 +24,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * Runs the fixtures where Sniper has False Promise, Pudge has Meat Hook, Doom has Ice Shards and
- * heroes have Sacred Arrow, Spear of Mars and Powershot, and checks the rows.
+ * heroes have Sacred Arrow, Spear of Mars, Powershot and Kinetic Field, and checks the rows.
  */
 @Tag("replay")
 @EnabledIfEnvironmentVariable(named = "SMOKE_PG_URL", matches = ".+")
@@ -51,7 +51,14 @@ class SkillEffectSmokeTest extends ReplayPipelineFixture {
       """;
   private static final String SHARDS = "ice_shards";
   private static final long DOOM_SLOT = 131;
-  private static final int DOOM_MIN_CASTS = 20;
+  private static final int DOOM_CASTS = 26;
+  private static final String DOOM_FIGURES =
+      """
+      {"TRAP": 1, "MISS": 16, "NOT_COUNTED": 9}
+      """;
+  private static final String FIELD = "kinetic_field";
+  private static final long FIELD_SLOT = 128;
+  private static final int FIELD_MIN_CASTS = 55;
 
   @Autowired private ReplayRunService runService;
   @Autowired private SkillEffectRepo repo;
@@ -123,14 +130,37 @@ class SkillEffectSmokeTest extends ReplayPipelineFixture {
       JsonNode figures = new ObjectMapper().readTree(doom.getFigures());
 
       System.out.println("SKILL EFFECTS 9037038717 doom: " + doom.getFigures());
-      assertThat(doom.getCastCount()).isGreaterThanOrEqualTo(DOOM_MIN_CASTS);
+      assertThat(doom.getCastCount()).isEqualTo(DOOM_CASTS);
+      assertThat(figures).isEqualTo(new ObjectMapper().readTree(DOOM_FIGURES));
+    } finally {
+      runRepo.deleteAll();
+    }
+  }
+
+  @Test
+  @Commit
+  @Transactional(propagation = Propagation.NOT_SUPPORTED)
+  void kineticFieldsAreJudgedAroundTheirUnit() throws IOException {
+    try {
+      MatchDomain match = seedMatch("9051430754");
+      assertThat(runService.process(match)).isEqualTo(ReplayStatus.DONE);
+
+      SkillEffectDomain row = row(match, FIELD_SLOT, FIELD);
+      JsonNode figures = new ObjectMapper().readTree(row.getFigures());
+
+      System.out.println("SKILL EFFECTS 9051430754 " + FIELD + ": " + row.getFigures());
+      System.out.println("SKILL EFFECTS 9051430754 " + FIELD + " details: " + row.getDetails());
+      assertThat(row.getCastCount()).isGreaterThanOrEqualTo(FIELD_MIN_CASTS);
       int judged =
-          figures.get("TRAP").asInt()
-              + figures.get("MISS").asInt()
-              + figures.get("NOT_COUNTED").asInt();
-      assertThat(figures.get("TRAP").asInt() + figures.get("MISS").asInt())
-          .isGreaterThanOrEqualTo(1);
-      assertThat(judged).isEqualTo(doom.getCastCount());
+          Stream.of("TRAP", "MISS", "NOT_COUNTED")
+              .mapToInt(outcome -> figures.get(outcome).asInt())
+              .sum();
+      assertThat(judged).isEqualTo(row.getCastCount());
+      long fromUnit =
+          Stream.of(new ObjectMapper().readValue(row.getDetails(), JsonNode[].class))
+              .filter(cast -> cast.get("numbers").path("centreFromUnit").asInt() == 1)
+              .count();
+      assertThat(fromUnit).isGreaterThanOrEqualTo(FIELD_MIN_CASTS);
     } finally {
       runRepo.deleteAll();
     }
