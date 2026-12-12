@@ -30,15 +30,24 @@ public record AskContext(
         focusGroup.stream()
             .map(p -> p.name() + " (" + p.accountId() + ")")
             .collect(Collectors.joining(", "));
-    String askerLine = asker == null ? "unknown" : asker.name() + " (" + asker.accountId() + ")";
     return "<context>\nToday: "
         + today
         + "\nTracked game modes: "
         + String.join(", ", trackedGameModes)
         + "\nFocus group: "
         + players
-        + "\nAsker (\"me\", \"my\"): "
-        + askerLine
+        + "\n"
+        + askerLine()
         + "\n</context>\n\n";
+  }
+
+  /** Opens every later user turn, since anyone in the thread may ask it. */
+  public String toAskerBlock() {
+    return "<context>\n" + askerLine() + "\n</context>\n\n";
+  }
+
+  private String askerLine() {
+    String name = asker == null ? "unknown" : asker.name() + " (" + asker.accountId() + ")";
+    return "Asker (\"me\", \"my\"): " + name;
   }
 }
