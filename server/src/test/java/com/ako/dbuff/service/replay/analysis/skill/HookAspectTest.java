@@ -36,11 +36,14 @@ class HookAspectTest {
   private static final int FAR_ENEMY_ID = 12;
   private static final double CAST = 100;
   private static final int MAX_HP = 2000;
+  private static final String HOOK_MODIFIER = "modifier_pudge_meat_hook";
 
   private final List<CombatEvent> events = new ArrayList<>();
   private final List<FightDomain> fights = new ArrayList<>();
   private final List<CastSnapshot> snapshots = new ArrayList<>();
   private final HookAspect aspect = new HookAspect();
+  private Map<String, String> names =
+      Map.of("hitModifier", HOOK_MODIFIER, "speedAttribute", "hook_speed");
 
   private static CombatEvent event(
       CombatEventKind kind,
@@ -58,14 +61,7 @@ class HookAspectTest {
   }
 
   private void hookHit(String target, double after) {
-    events.add(
-        event(
-            CombatEventKind.MODIFIER_ADD,
-            CAST + after,
-            PUDGE,
-            target,
-            HookAspect.HOOK_MODIFIER,
-            0));
+    events.add(event(CombatEventKind.MODIFIER_ADD, CAST + after, PUDGE, target, HOOK_MODIFIER, 0));
     events.add(event(CombatEventKind.DAMAGE, CAST + after, PUDGE, target, SKILL, 200));
   }
 
@@ -112,7 +108,7 @@ class HookAspectTest {
             hero(6, FAR_ENEMY_ID, FAR_ENEMY, DIRE));
     Match match = new Match(heroes, events, fights, name -> constant, () -> snapshots);
     SkillCatalogEntry entry =
-        new SkillCatalogEntry("meat_hook", List.of(SKILL), List.of("hook"), Map.of());
+        new SkillCatalogEntry("meat_hook", List.of(SKILL), List.of("hook"), Map.of(), names);
     return aspect.judge(
         new SkillContext(
             match,
@@ -283,7 +279,7 @@ class HookAspectTest {
             CAST + 0.5,
             PUDGE,
             "npc_dota_creep",
-            HookAspect.HOOK_MODIFIER,
+            HOOK_MODIFIER,
             CombatEvent.ATTACKER_HERO,
             0,
             0,
@@ -315,6 +311,20 @@ class HookAspectTest {
     assertThat(judge(Optional.empty()))
         .extracting(Outcome::outcome)
         .containsExactly(HookAspect.SEEN_HIT);
+  }
+
+  @Test
+  void anEntryWithoutAHitModifierSeesAHitByDamageOnly() {
+    names = Map.of("speedAttribute", "hook_speed");
+    cast();
+    events.add(event(CombatEventKind.MODIFIER_ADD, CAST + 0.5, PUDGE, ENEMY, HOOK_MODIFIER, 0));
+    frame(0, at(PUDGE_ID, 0, 0), at(ALLY_ID, 0, 100), at(ENEMY_ID, 900, 0));
+
+    assertThat(outcomes()).containsExactly(HookAspect.SEEN_MISS);
+
+    events.add(event(CombatEventKind.DAMAGE, CAST + 0.5, PUDGE, ENEMY, SKILL, 200));
+
+    assertThat(outcomes()).containsExactly(HookAspect.SEEN_HIT);
   }
 
   @Test

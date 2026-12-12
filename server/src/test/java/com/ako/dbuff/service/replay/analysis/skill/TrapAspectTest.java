@@ -90,7 +90,18 @@ class TrapAspectTest {
         new Match(
             heroes, events, List.of(), name -> Optional.<AbilityConstant>empty(), () -> snapshots);
     SkillCatalogEntry entry =
-        new SkillCatalogEntry("ice_shards", List.of(SKILL), List.of("trap"), Map.of());
+        new SkillCatalogEntry(
+            "ice_shards",
+            List.of(SKILL),
+            List.of("trap"),
+            Map.of(),
+            Map.of(
+                "radiusAttribute",
+                "shard_width",
+                "speedAttribute",
+                "shard_speed",
+                "durationAttribute",
+                "shard_duration"));
     return aspect.judge(
         new SkillContext(
             match,

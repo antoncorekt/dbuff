@@ -208,8 +208,8 @@ public class SkillEffectAnalyzer implements ReplayAnalyzer {
 
   /**
    * Every entry's aspects, or one error naming every entry that lists an unknown aspect, sets a
-   * parameter no aspect reads, or has an ability whose aspect reads the cast snapshots while the
-   * parser does not record that ability.
+   * parameter no aspect reads, sets a name none of its aspects reads, or has an ability whose
+   * aspect reads the cast snapshots while the parser does not record that ability.
    */
   List<List<SkillAspect>> validate() {
     Map<String, SkillAspect> byName =
@@ -243,6 +243,13 @@ public class SkillEffectAnalyzer implements ReplayAnalyzer {
           .forEach(
               name ->
                   problems.add("entry '%s': unknown parameter '%s'".formatted(entry.key(), name)));
+      Set<String> nameKeys =
+          own.stream().flatMap(a -> a.nameKeys().stream()).collect(Collectors.toSet());
+      entry.names().keySet().stream()
+          .sorted()
+          .filter(name -> !nameKeys.contains(name))
+          .forEach(
+              name -> problems.add("entry '%s': unknown name '%s'".formatted(entry.key(), name)));
       if (own.stream().anyMatch(SkillAspect::needsSnapshots)) {
         entry.abilities().stream()
             .filter(ability -> !processing.getSnapshotAbilities().contains(ability))
