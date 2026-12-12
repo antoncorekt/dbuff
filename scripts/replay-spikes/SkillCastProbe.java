@@ -47,7 +47,7 @@ public class SkillCastProbe {
   boolean dumped;
   final Map<Integer, Integer> watched = new HashMap<>();
   final List<Entity> createdThisTick = new ArrayList<>();
-  int createdTick = -1;
+  int createdTick;
 
   SkillCastProbe(Set<String> abilities, int windowSeconds) {
     this.abilities = abilities;
@@ -84,9 +84,6 @@ public class SkillCastProbe {
           dumped = true;
           dumpHero(c.getAttackerName());
         }
-        // Entities of the cast tick can arrive before its combat log row.
-        if (createdTick == tick)
-          createdThisTick.forEach(e -> report(tick, e, casts.get(casts.size() - 1)));
       }
       case "DOTA_COMBATLOG_MODIFIER_ADD", "DOTA_COMBATLOG_MODIFIER_REMOVE" -> {
         if (type.endsWith("_ADD") && c.isTargetHero()) addCasterModifier(c, infl, t);
@@ -157,16 +154,20 @@ public class SkillCastProbe {
 
   @OnEntityCreated
   public void created(Context ctx, Entity e) {
-    int tick = ctx.getTick();
     if (e.getDtClass().getDtName().startsWith("CDOTA_Unit_Hero_")) return;
-    if (tick != createdTick) {
-      createdThisTick.clear();
-      createdTick = tick;
-    }
+    createdTick = ctx.getTick();
     createdThisTick.add(e);
-    if (casts.isEmpty()) return;
-    Cast c = casts.get(casts.size() - 1);
-    if (tick - c.tick() <= windowSeconds * TICKS_PER_SECOND) report(tick, e, c);
+  }
+
+  // Reported on the next tick: a cast's combat log row can follow the entities of its tick.
+  void reportCreated(int tick) {
+    if (tick == createdTick) return;
+    if (!casts.isEmpty()) {
+      Cast c = casts.get(casts.size() - 1);
+      if (createdTick - c.tick() <= windowSeconds * TICKS_PER_SECOND)
+        createdThisTick.forEach(e -> report(createdTick, e, c));
+    }
+    createdThisTick.clear();
   }
 
   void report(int tick, Entity e, Cast c) {
@@ -254,6 +255,7 @@ public class SkillCastProbe {
   public void tick(Context ctx, boolean synthetic) {
     if (synthetic) return;
     int tick = ctx.getTick();
+    reportCreated(tick);
     entities.stream()
         .filter(e -> e.getDtClass().getDtName().startsWith("CDOTA_Unit_Hero_"))
         .forEach(
