@@ -87,7 +87,8 @@ class SkillCatalogFileTest {
             "ice_shards",
             "sacred_arrow",
             "spear_of_mars",
-            "powershot");
+            "powershot",
+            "kinetic_field");
     assertThat(file.entries().getFirst().abilities()).containsExactly("oracle_false_promise");
     assertThat(file.entries())
         .extracting(SkillCatalogEntry::key, SkillCatalogEntry::names)
@@ -116,7 +117,14 @@ class SkillCatalogFileTest {
                 Map.of(
                     "speedAttribute", "arrow_speed",
                     "rangeAttribute", "arrow_range",
-                    "delayAttribute", "abilitychanneltime")));
+                    "delayAttribute", "abilitychanneltime")),
+            tuple(
+                "kinetic_field",
+                Map.of(
+                    "radiusAttribute", "radius",
+                    "durationAttribute", "duration",
+                    "delayAttribute", "formation_time",
+                    "centreModifier", "modifier_disruptor_kinetic_field")));
   }
 
   @Test

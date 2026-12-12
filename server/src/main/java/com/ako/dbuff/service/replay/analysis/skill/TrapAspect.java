@@ -2,6 +2,7 @@ package com.ako.dbuff.service.replay.analysis.skill;
 
 import com.ako.dbuff.service.replay.CastSnapshot;
 import com.ako.dbuff.service.replay.CastSnapshot.HeroPoint;
+import com.ako.dbuff.service.replay.CastSnapshot.UnitPoint;
 import com.ako.dbuff.service.replay.CombatEvent;
 import com.ako.dbuff.service.replay.CombatEventKind;
 import com.ako.dbuff.service.replay.analysis.skill.SkillCasts.Cast;
@@ -14,17 +15,19 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalDouble;
 import java.util.Set;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.springframework.stereotype.Component;
 
 /**
- * Judges a skill that raises a barrier of shards where it is aimed (Ice Shards). The replay has no
- * shard unit and the combat log has no cast location, so the centre is the mean position of the
- * enemies the shards hurt as they formed, else the caster's position at the cast plus his facing
- * times the cast range. An enemy is trapped when he stood in the ring as it formed and then stayed
- * near it for most of the observed time, or only ever moved back towards the caster. Shard damage
- * alone is never a hit. A hero missing from a frame is unknown, not absent.
+ * Judges a skill that raises a barrier where it is aimed (Ice Shards, Kinetic Field). The combat
+ * log has no cast location, so the centre is, first that applies: the unit the cast left; the mean
+ * position of the enemies that got the skill's modifier as the barrier formed; that of the enemies
+ * it hurt then; the caster's position at the cast plus his facing times the cast range. An enemy is
+ * trapped when he stood in the ring as it formed and then stayed near it for most of the observed
+ * time, or only ever moved back towards the caster. Damage alone is never a hit. A hero missing
+ * from a frame is unknown, not absent.
  */
 @Component
 public class TrapAspect implements SkillAspect {
@@ -37,6 +40,8 @@ public class TrapAspect implements SkillAspect {
   private static final String RADIUS_ATTRIBUTE = "radiusAttribute";
   private static final String DURATION_ATTRIBUTE = "durationAttribute";
   private static final String SPEED_ATTRIBUTE = "speedAttribute";
+  private static final String DELAY_ATTRIBUTE = "delayAttribute";
+  private static final String CENTRE_MODIFIER = "centreModifier";
   private static final String CAST_RANGE = "abilitycastrange";
   private static final String RADIUS = "radius";
   private static final String DURATION = "duration";
@@ -78,7 +83,13 @@ public class TrapAspect implements SkillAspect {
 
   @Override
   public Set<String> nameKeys() {
-    return Set.of(RANGE_ATTRIBUTE, RADIUS_ATTRIBUTE, DURATION_ATTRIBUTE, SPEED_ATTRIBUTE);
+    return Set.of(
+        RANGE_ATTRIBUTE,
+        RADIUS_ATTRIBUTE,
+        DURATION_ATTRIBUTE,
+        SPEED_ATTRIBUTE,
+        DELAY_ATTRIBUTE,
+        CENTRE_MODIFIER);
   }
 
   @Override
@@ -102,7 +113,11 @@ public class TrapAspect implements SkillAspect {
     return out;
   }
 
-  private record Ring(double x, double y, double radius, double formSecond, double endSecond) {}
+  private record Ring(double x, double y, double radius, double formSecond, double endSecond) {
+    private Ring at(double newX, double newY) {
+      return new Ring(newX, newY, radius, formSecond, endSecond);
+    }
+  }
 
   private Outcome judgeCast(
       SkillContext context, SnapshotView view, Cast cast, List<CastSnapshot> frames) {
@@ -112,16 +127,13 @@ public class TrapAspect implements SkillAspect {
     Optional<HeroPoint> from =
         frames.isEmpty() ? Optional.empty() : view.point(frames.getFirst(), caster.playerId());
     int facing = frames.isEmpty() ? CastSnapshot.NO_FACING : frames.getFirst().facing();
-    if (from.isEmpty() || facing == CastSnapshot.NO_FACING) {
+    // The facing only places the estimated centre; a recorded unit makes it unnecessary.
+    if (from.isEmpty() || (facing == CastSnapshot.NO_FACING && unitOf(frames).isEmpty())) {
       numbers.put("noSnapshot", 1.0);
       return new Outcome(cast.second(), "", NOT_COUNTED, true, numbers);
     }
-    Ring ring = ring(context, cast, from.get(), facing);
-    Optional<Ring> damaged = centreFromDamage(context, view, frames, cast, ring);
-    if (damaged.isPresent()) {
-      ring = damaged.get();
-      numbers.put("centreFromDamage", 1.0);
-    }
+    Ring estimate = ring(context, cast, from.get(), facing);
+    Ring ring = centred(context, view, frames, cast, estimate, numbers);
     numbers.put("radius", ring.radius());
 
     List<HeroPoint> trapped = trapped(context, view, frames, from.get(), ring);
@@ -148,11 +160,10 @@ public class TrapAspect implements SkillAspect {
         context
             .attribute(cast.ability(), radiusAttribute, cast.level())
             .orElse(context.parameter(FALLBACK_RADIUS, 200));
-    double speed = positive(context.namedAttribute(cast.ability(), SPEED_ATTRIBUTE, cast.level()));
-    speed = speed > 0 ? speed : context.parameter(FALLBACK_SPEED, 1200);
+    double delay = positive(context.namedAttribute(cast.ability(), DELAY_ATTRIBUTE, cast.level()));
     double duration = positive(context.attribute(cast.ability(), durationAttribute, cast.level()));
     duration = duration > 0 ? duration : context.parameter(FALLBACK_SECONDS, 7);
-    double form = cast.second() + range / speed;
+    double form = cast.second() + delay + travelSeconds(context, cast, range);
     double yaw = Math.toRadians(facing);
     return new Ring(
         from.x() + Math.cos(yaw) * range,
@@ -162,21 +173,90 @@ public class TrapAspect implements SkillAspect {
         form + duration);
   }
 
+  /** Zero for a skill that names no speed: the barrier rises where it is aimed. */
+  private double travelSeconds(SkillContext context, Cast cast, double range) {
+    if (context.name(SPEED_ATTRIBUTE).isEmpty()) {
+      return 0;
+    }
+    double speed = positive(context.namedAttribute(cast.ability(), SPEED_ATTRIBUTE, cast.level()));
+    return range / (speed > 0 ? speed : context.parameter(FALLBACK_SPEED, 1200));
+  }
+
+  private Ring centred(
+      SkillContext context,
+      SnapshotView view,
+      List<CastSnapshot> frames,
+      Cast cast,
+      Ring estimate,
+      Map<String, Double> numbers) {
+    Optional<Ring> unit = unitOf(frames).map(u -> estimate.at(u.x(), u.y()));
+    if (unit.isPresent()) {
+      numbers.put("centreFromUnit", 1.0);
+      return unit.get();
+    }
+    Optional<Ring> modified = centreFromModifier(context, view, frames, estimate);
+    if (modified.isPresent()) {
+      numbers.put("centreFromModifier", 1.0);
+      return modified.get();
+    }
+    Optional<Ring> damaged = centreFromDamage(context, view, frames, cast, estimate);
+    if (damaged.isPresent()) {
+      numbers.put("centreFromDamage", 1.0);
+      return damaged.get();
+    }
+    return estimate;
+  }
+
+  private static Optional<UnitPoint> unitOf(List<CastSnapshot> frames) {
+    return frames.stream().flatMap(f -> f.units().stream()).findFirst();
+  }
+
+  private Optional<Ring> centreFromModifier(
+      SkillContext context, SnapshotView view, List<CastSnapshot> frames, Ring ring) {
+    return context
+        .name(CENTRE_MODIFIER)
+        .flatMap(
+            modifier ->
+                centreOfEnemies(
+                    context,
+                    view,
+                    frames,
+                    ring,
+                    e ->
+                        e.kind() == CombatEventKind.MODIFIER_ADD
+                            && e.targetIsRealHero()
+                            && modifier.equals(e.inflictor())));
+  }
+
   private Optional<Ring> centreFromDamage(
       SkillContext context, SnapshotView view, List<CastSnapshot> frames, Cast cast, Ring ring) {
+    return centreOfEnemies(
+        context,
+        view,
+        frames,
+        ring,
+        e -> e.kind() == CombatEventKind.DAMAGE && cast.ability().equals(e.inflictor()));
+  }
+
+  /** The ring moved to the enemies the caster's matching events touched as it formed. */
+  private Optional<Ring> centreOfEnemies(
+      SkillContext context,
+      SnapshotView view,
+      List<CastSnapshot> frames,
+      Ring ring,
+      Predicate<CombatEvent> matches) {
     double window = context.parameter(CENTRE_WINDOW, 0.5);
     String caster = context.caster().name();
-    Set<String> hurt =
+    Set<String> touched =
         context.match().events().stream()
             .filter(
                 e ->
-                    e.kind() == CombatEventKind.DAMAGE
+                    matches.test(e)
                         && caster.equals(e.attacker())
-                        && cast.ability().equals(e.inflictor())
                         && Math.abs(e.gameSecond() - ring.formSecond()) <= window)
             .map(CombatEvent::target)
             .collect(Collectors.toSet());
-    if (hurt.isEmpty()) {
+    if (touched.isEmpty()) {
       return Optional.empty();
     }
     Optional<CastSnapshot> frame =
@@ -186,14 +266,14 @@ public class TrapAspect implements SkillAspect {
         frame
             .map(f -> f.heroes().stream())
             .orElseGet(Stream::empty)
-            .filter(h -> view.isEnemy(h) && hurt.contains(view.nameOf(h)))
+            .filter(h -> view.isEnemy(h) && touched.contains(view.nameOf(h)))
             .toList();
     if (points.isEmpty()) {
       return Optional.empty();
     }
     double x = points.stream().mapToDouble(HeroPoint::x).average().orElseThrow();
     double y = points.stream().mapToDouble(HeroPoint::y).average().orElseThrow();
-    return Optional.of(new Ring(x, y, ring.radius(), ring.formSecond(), ring.endSecond()));
+    return Optional.of(ring.at(x, y));
   }
 
   private static double positive(OptionalDouble value) {
