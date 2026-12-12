@@ -39,8 +39,10 @@ class CastSnapshotSmokeTest extends ReplayPipelineFixture {
   /** A player whose controller is briefly missing leaves a cast with nine heroes. */
   private static final double MOSTLY = 0.9;
 
-  /** A player abandoned this match, so its late casts have nine heroes. */
+  /** A player abandons this match, so its casts from that game second on have nine heroes. */
   private static final String MATCH_WITH_ABANDON = "9044256648";
+
+  private static final double ABANDON_SECOND = 3400;
 
   @Autowired private ReplayRunService runService;
   @Autowired private ReplayCastSnapshotRepo repo;
@@ -85,11 +87,11 @@ class CastSnapshotSmokeTest extends ReplayPipelineFixture {
             + " bytes");
     List<CastSnapshot> mine = all.stream().filter(s -> s.ability().equals(ability)).toList();
     assertThat(mine).allMatch(s -> s.heroes().size() >= HEROES - 1);
-    if (!id.equals(MATCH_WITH_ABANDON)) {
-      assertThat(mine.stream().filter(s -> s.heroes().size() == HEROES).count())
-          .as("%s: frames with all ten heroes", id)
-          .isGreaterThanOrEqualTo((long) (mine.size() * MOSTLY));
-    }
+    double allPresentBefore = id.equals(MATCH_WITH_ABANDON) ? ABANDON_SECOND : Double.MAX_VALUE;
+    List<CastSnapshot> whole = mine.stream().filter(s -> s.second() < allPresentBefore).toList();
+    assertThat(whole.stream().filter(s -> s.heroes().size() == HEROES).count())
+        .as("%s: frames with all ten heroes", id)
+        .isGreaterThanOrEqualTo((long) (whole.size() * MOSTLY));
     assertThat(mine).allMatch(s -> s.facing() != CastSnapshot.NO_FACING);
     Map<Double, List<CastSnapshot>> byCast =
         mine.stream().collect(Collectors.groupingBy(CastSnapshot::castSecond));
