@@ -64,6 +64,22 @@ class SkillEffectsSectionTest {
   }
 
   @Test
+  void wordsTheThreeFirstEntriesByTheirCatalogAspectAndSkipsAKeyNotInTheCatalog() {
+    stored(
+        row(0, "meat_hook", 19, "{\"SEEN_HIT\":1}"),
+        row(1, "ice_shards", 2, "{\"MISS\":1}"),
+        row(2, "false_promise", 10, "{\"SAVE\":3}"),
+        row(2, "removed_entry", 4, "{\"SAVE\":1}"));
+
+    assertThat(section.lines(input(Set.of(0L, 1L, 2L), 10)))
+        .containsExactly(
+            "Pudge: 1 hook at seen enemies, 1 hit (100%).",
+            "Doom's Ice Shards trapped no enemy that could be told in 2 casts; 1 cast missed a seen"
+                + " enemy (the shard centre is estimated).",
+            "Oracle's False Promise saved 3 allies.");
+  }
+
+  @Test
   void keepsAtMostTheCapInTotal() {
     stored(
         row(0, "meat_hook", 5, "{\"SEEN_HIT\":1}"),

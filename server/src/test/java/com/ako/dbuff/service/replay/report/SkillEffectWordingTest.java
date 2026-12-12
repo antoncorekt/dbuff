@@ -1,14 +1,23 @@
 package com.ako.dbuff.service.replay.report;
 
+import com.ako.dbuff.service.replay.analysis.skill.SkillCatalogEntry;
+import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 class SkillEffectWordingTest {
+  private static final Map<String, String> ASPECTS =
+      Map.of("meat_hook", "hook", "ice_shards", "trap", "false_promise", "promise");
+
   private static String line(
       String key, String hero, String skill, int casts, Map<String, Integer> f) {
-    return SkillEffectWording.line(key, hero, skill, casts, f).orElseThrow();
+    return SkillEffectWording.line(ASPECTS.get(key), key, hero, skill, casts, f).orElseThrow();
+  }
+
+  private static SkillCatalogEntry entry(String key, String... aspects) {
+    return new SkillCatalogEntry(key, List.of(key), List.of(aspects), Map.of());
   }
 
   @Test
@@ -54,10 +63,55 @@ class SkillEffectWordingTest {
 
   @Test
   void saysNothingWhenOnlyNotCountedCastsExistOrTheEntryIsUnknown() {
-    assertThat(SkillEffectWording.line("meat_hook", "Pudge", "x", 5, Map.of("NOT_COUNTED", 5)))
+    assertThat(
+            SkillEffectWording.line("hook", "meat_hook", "Pudge", "x", 5, Map.of("NOT_COUNTED", 5)))
         .isEmpty();
-    assertThat(SkillEffectWording.line("ice_shards", "Doom", "x", 5, Map.of())).isEmpty();
-    assertThat(SkillEffectWording.line("other", "Doom", "x", 5, Map.of("SAVE", 1))).isEmpty();
-    assertThat(SkillEffectWording.line(null, "Doom", "x", 5, Map.of())).isEmpty();
+    assertThat(SkillEffectWording.line("trap", "ice_shards", "Doom", "x", 5, Map.of())).isEmpty();
+    assertThat(SkillEffectWording.line("other", "other", "Doom", "x", 5, Map.of("SAVE", 1)))
+        .isEmpty();
+    assertThat(SkillEffectWording.line(null, null, "Doom", "x", 5, Map.of())).isEmpty();
+  }
+
+  @Test
+  void hookLineOfAnotherSkillNamesTheSkillsCasts() {
+    String key = "sacred_arrow";
+    assertThat(
+            SkillEffectWording.line(
+                "hook",
+                key,
+                "Mirana",
+                "Sacred Arrow",
+                9,
+                Map.of("SEEN_HIT", 2, "SEEN_MISS", 6, "DARK_HIT", 1)))
+        .contains("Mirana: 8 Sacred Arrow casts at seen enemies, 2 hit (25%); 1 hit in the dark.");
+    assertThat(
+            SkillEffectWording.line(
+                "hook", key, "Mirana", "Sacred Arrow", 1, Map.of("SEEN_MISS", 1)))
+        .contains("Mirana: 1 Sacred Arrow cast at seen enemies, 0 hit (0%).");
+    assertThat(
+            SkillEffectWording.line(
+                "hook", key, "Mirana", "Sacred Arrow", 1, Map.of("DARK_HIT", 1)))
+        .contains("Mirana: no Sacred Arrow cast at a seen enemy; 1 hit in the dark.");
+  }
+
+  @Test
+  void trapLineOfAnotherSkillNamesNoShards() {
+    assertThat(
+            SkillEffectWording.line(
+                "trap", "kinetic_field", "Disruptor", "Kinetic Field", 3, Map.of("TRAP", 1)))
+        .contains(
+            "Disruptor's Kinetic Field trapped at least 1 enemy in 3 casts (the centre is"
+                + " estimated).");
+  }
+
+  @Test
+  void theFirstWordedAspectOfTheCatalogEntryWordsTheLine() {
+    List<SkillCatalogEntry> entries =
+        List.of(entry("meat_hook", "hook"), entry("mixed", "other", "trap", "hook"));
+
+    assertThat(SkillEffectWording.aspect(entries, "mixed")).contains("trap");
+    assertThat(SkillEffectWording.aspect(entries, "meat_hook")).contains("hook");
+    assertThat(SkillEffectWording.aspect(entries, "not_listed")).isEmpty();
+    assertThat(SkillEffectWording.aspect(entries, null)).isEmpty();
   }
 }
