@@ -409,6 +409,28 @@ class TrapAspectTest {
   }
 
   @Test
+  void aCastWithAUnitIsJudgedWithoutAFacing() {
+    cast();
+    UnitPoint unit = new UnitPoint(0, CENTRE_X);
+    for (double second : new double[] {CAST, FORM}) {
+      snapshots.add(
+          new CastSnapshot(
+              SKILL,
+              CAST,
+              second,
+              TUSK_ID,
+              CastSnapshot.NO_FACING,
+              List.of(at(TUSK_ID, 0, 0), at(ENEMY_ID, 0, CENTRE_X)),
+              List.of(unit)));
+    }
+
+    List<Outcome> result = judge();
+
+    assertThat(result).extracting(Outcome::outcome).containsExactly(TrapAspect.TRAP);
+    assertThat(result.getFirst().numbers()).containsEntry("centreFromUnit", 1.0);
+  }
+
+  @Test
   void withoutAUnitTheCentreMovesToTheEnemyWithTheModifier() {
     cast();
     fieldModifier(CAST + 0.2);

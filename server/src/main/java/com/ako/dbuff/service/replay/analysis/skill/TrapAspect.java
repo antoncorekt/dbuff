@@ -2,6 +2,7 @@ package com.ako.dbuff.service.replay.analysis.skill;
 
 import com.ako.dbuff.service.replay.CastSnapshot;
 import com.ako.dbuff.service.replay.CastSnapshot.HeroPoint;
+import com.ako.dbuff.service.replay.CastSnapshot.UnitPoint;
 import com.ako.dbuff.service.replay.CombatEvent;
 import com.ako.dbuff.service.replay.CombatEventKind;
 import com.ako.dbuff.service.replay.analysis.skill.SkillCasts.Cast;
@@ -126,7 +127,8 @@ public class TrapAspect implements SkillAspect {
     Optional<HeroPoint> from =
         frames.isEmpty() ? Optional.empty() : view.point(frames.getFirst(), caster.playerId());
     int facing = frames.isEmpty() ? CastSnapshot.NO_FACING : frames.getFirst().facing();
-    if (from.isEmpty() || facing == CastSnapshot.NO_FACING) {
+    // The facing only places the estimated centre; a recorded unit makes it unnecessary.
+    if (from.isEmpty() || (facing == CastSnapshot.NO_FACING && unitOf(frames).isEmpty())) {
       numbers.put("noSnapshot", 1.0);
       return new Outcome(cast.second(), "", NOT_COUNTED, true, numbers);
     }
@@ -187,11 +189,7 @@ public class TrapAspect implements SkillAspect {
       Cast cast,
       Ring estimate,
       Map<String, Double> numbers) {
-    Optional<Ring> unit =
-        frames.stream()
-            .flatMap(f -> f.units().stream())
-            .findFirst()
-            .map(u -> estimate.at(u.x(), u.y()));
+    Optional<Ring> unit = unitOf(frames).map(u -> estimate.at(u.x(), u.y()));
     if (unit.isPresent()) {
       numbers.put("centreFromUnit", 1.0);
       return unit.get();
@@ -207,6 +205,10 @@ public class TrapAspect implements SkillAspect {
       return damaged.get();
     }
     return estimate;
+  }
+
+  private static Optional<UnitPoint> unitOf(List<CastSnapshot> frames) {
+    return frames.stream().flatMap(f -> f.units().stream()).findFirst();
   }
 
   private Optional<Ring> centreFromModifier(
