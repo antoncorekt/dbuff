@@ -35,12 +35,16 @@ final class SnapshotView {
     return team != 0 && team != context.caster().team();
   }
 
+  /** The living heroes of the caster's team, the caster included. */
   List<HeroPoint> witnesses(CastSnapshot frame) {
-    int casterId = context.caster().playerId();
     int team = context.caster().team();
-    return frame.heroes().stream()
-        .filter(h -> h.alive() && h.playerId() != casterId && teamOf(h) == team)
-        .toList();
+    return frame.heroes().stream().filter(h -> h.alive() && teamOf(h) == team).toList();
+  }
+
+  /** The witnesses without the caster. */
+  List<HeroPoint> allyWitnesses(CastSnapshot frame) {
+    int casterId = context.caster().playerId();
+    return witnesses(frame).stream().filter(h -> h.playerId() != casterId).toList();
   }
 
   boolean seenBy(HeroPoint enemy, List<HeroPoint> witnesses, double seenRange) {

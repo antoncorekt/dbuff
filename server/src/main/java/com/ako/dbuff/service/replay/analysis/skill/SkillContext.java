@@ -117,6 +117,28 @@ public record SkillContext(Match match, SkillCatalogEntry entry, Hero caster, Sk
         .orElse(OptionalDouble.empty());
   }
 
+  /** The ability's cooldown in seconds at the level; empty when the constants lack it. */
+  public OptionalDouble cooldown(String ability, int level) {
+    return levelValue(match.abilities().apply(ability).map(AbilityConstant::getCd), level);
+  }
+
+  /** The ability's mana cost at the level; empty when the constants lack it. */
+  public OptionalDouble manaCost(String ability, int level) {
+    return levelValue(match.abilities().apply(ability).map(AbilityConstant::getMc), level);
+  }
+
+  private static OptionalDouble levelValue(Optional<List<Double>> values, int level) {
+    return values
+        .filter(v -> !v.isEmpty())
+        .map(v -> atLevel(v, level))
+        .map(OptionalDouble::of)
+        .orElse(OptionalDouble.empty());
+  }
+
+  private static <T> T atLevel(List<T> values, int level) {
+    return values.get(Math.min(Math.max(level, 1), values.size()) - 1);
+  }
+
   /**
    * One number of the ability's attributes for the level (the last value when the level is past the
    * list); empty when the constants lack it or it is not a number.
@@ -126,7 +148,7 @@ public record SkillContext(Match match, SkillCatalogEntry entry, Hero caster, Sk
         .flatMap(List::stream)
         .filter(a -> key.equals(a.getKey()) && a.getValue() != null && !a.getValue().isEmpty())
         .findFirst()
-        .map(a -> a.getValue().get(Math.min(Math.max(level, 1), a.getValue().size()) - 1))
+        .map(a -> atLevel(a.getValue(), level))
         .map(SkillContext::number)
         .orElse(OptionalDouble.empty());
   }

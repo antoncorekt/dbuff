@@ -70,6 +70,17 @@ class SnapshotViewTest {
   }
 
   @Test
+  void theCasterIsAWitnessButNotAnAllyWitness() {
+    CastSnapshot frame =
+        frame(SKILL, CAST, CAST, CASTER_ID, at(CASTER_ID), at(ALLY_ID), at(ENEMY_ID));
+
+    assertThat(view.witnesses(frame))
+        .extracting(HeroPoint::playerId)
+        .containsExactly(CASTER_ID, ALLY_ID);
+    assertThat(view.allyWitnesses(frame)).extracting(HeroPoint::playerId).containsExactly(ALLY_ID);
+  }
+
+  @Test
   void aHeroMissingFromAFrameHasNoPoint() {
     CastSnapshot frame = frame(SKILL, CAST, CAST, CASTER_ID, at(CASTER_ID));
 

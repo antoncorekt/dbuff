@@ -72,7 +72,7 @@ public class SkillEffectAnalyzer implements ReplayAnalyzer {
 
   @Override
   public int version() {
-    return 6;
+    return 7;
   }
 
   @Override

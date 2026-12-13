@@ -9,6 +9,9 @@ parameters:
   rangeBonus: 300
   fallbackDurationSeconds: 8.5
   fallbackCastRange: 800
+  castFollowSeconds: 2
+  castWindowSeconds: 2
+  castFreeSeconds: 0.5
   seenRange: 1600
   aimRangeBonus: 150
   aimAngleDegrees: 15

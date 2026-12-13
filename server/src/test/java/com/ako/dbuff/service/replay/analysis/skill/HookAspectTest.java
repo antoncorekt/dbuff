@@ -217,14 +217,20 @@ class HookAspectTest {
   }
 
   @Test
-  void theCasterAloneNearTheTargetIsNoWitness() {
+  void theCasterAloneNearTheTargetMakesItASeenHit() {
     cast();
     hookHit(ENEMY, 0.5);
-    frame(0, at(PUDGE_ID, 0, 0), at(ENEMY_ID, 900, 0));
-    snapshots.clear();
     frame(0, at(PUDGE_ID, 0, 0), at(ENEMY_ID, 900, 0), at(ALLY_ID, 5000, 0));
 
-    assertThat(outcomes()).containsExactly(HookAspect.DARK_HIT);
+    assertThat(outcomes()).containsExactly(HookAspect.SEEN_HIT);
+  }
+
+  @Test
+  void aMissAtAnEnemyOnlyTheCasterSawIsASeenMiss() {
+    cast();
+    frame(0, at(PUDGE_ID, 0, 0), at(ENEMY_ID, 1000, 0), at(ALLY_ID, 5000, 0));
+
+    assertThat(outcomes()).containsExactly(HookAspect.SEEN_MISS);
   }
 
   @Test
