@@ -39,13 +39,19 @@ class SkillEffectWordingTest {
   }
 
   @Test
-  void trapLineIsAFloorAndNamesTheEstimate() {
+  void trapLineOfIceShardsCountsCastsAsAFloorAndNamesTheEstimate() {
     assertThat(line("ice_shards", "Doom", "Ice Shards", 26, Map.of("TRAP", 4, "MISS", 3)))
         .isEqualTo(
-            "Doom's Ice Shards trapped at least 4 enemies in 26 casts; 3 casts missed a seen enemy"
-                + " (the shard centre is estimated).");
+            "Doom's Ice Shards trapped an enemy in at least 4 of 26 casts; 3 casts missed a seen"
+                + " enemy (the shard centre is estimated).");
+    assertThat(line("ice_shards", "Doom", "Ice Shards", 1, Map.of("TRAP", 1)))
+        .isEqualTo(
+            "Doom's Ice Shards trapped an enemy in at least 1 of 1 cast (the shard centre is"
+                + " estimated).");
     assertThat(line("ice_shards", "Doom", "Ice Shards", 26, Map.of("MISS", 1)))
-        .contains("trapped no enemy that could be told in 26 casts; 1 cast missed a seen enemy");
+        .isEqualTo(
+            "Doom's Ice Shards trapped no enemy that could be told in 26 casts; 1 cast missed a"
+                + " seen enemy (the shard centre is estimated).");
   }
 
   @Test
@@ -95,13 +101,24 @@ class SkillEffectWordingTest {
   }
 
   @Test
-  void trapLineOfAnotherSkillNamesNoShards() {
+  void trapLineOfAnotherSkillCountsCastsWithNoFloorAndNoEstimate() {
+    String key = "kinetic_field";
     assertThat(
             SkillEffectWording.line(
-                "trap", "kinetic_field", "Disruptor", "Kinetic Field", 3, Map.of("TRAP", 1)))
+                "trap", key, "Disruptor", "Kinetic Field", 62, Map.of("TRAP", 32, "MISS", 5)))
         .contains(
-            "Disruptor's Kinetic Field trapped at least 1 enemy in 3 casts (the centre is"
-                + " estimated).");
+            "Disruptor's Kinetic Field trapped an enemy in 32 of 62 casts; 5 casts missed a seen"
+                + " enemy.");
+    assertThat(
+            SkillEffectWording.line(
+                "trap", key, "Disruptor", "Kinetic Field", 1, Map.of("TRAP", 1)))
+        .contains("Disruptor's Kinetic Field trapped an enemy in 1 of 1 cast.");
+    assertThat(
+            SkillEffectWording.line(
+                "trap", key, "Disruptor", "Kinetic Field", 3, Map.of("MISS", 1)))
+        .contains(
+            "Disruptor's Kinetic Field trapped no enemy that could be told in 3 casts; 1 cast"
+                + " missed a seen enemy.");
   }
 
   @Test

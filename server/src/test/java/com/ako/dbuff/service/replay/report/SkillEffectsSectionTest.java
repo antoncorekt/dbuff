@@ -59,8 +59,8 @@ class SkillEffectsSectionTest {
     assertThat(section.lines(input(Set.of(0L, 1L), 10)))
         .containsExactly(
             "Pudge: 12 hooks at seen enemies, 7 hit (58%).",
-            "Doom's Ice Shards trapped at least 4 enemies in 26 casts; 3 casts missed a seen enemy"
-                + " (the shard centre is estimated).");
+            "Doom's Ice Shards trapped an enemy in at least 4 of 26 casts; 3 casts missed a seen"
+                + " enemy (the shard centre is estimated).");
   }
 
   @Test

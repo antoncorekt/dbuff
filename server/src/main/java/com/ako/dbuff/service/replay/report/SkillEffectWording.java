@@ -12,8 +12,8 @@ import java.util.Set;
 /**
  * The words of one hero's stored skill effect figures, shared by the report section and the review
  * documents. The numbers are counts of judged casts, so a line says only what they show: a trap
- * count is a floor because the trap's centre is estimated, and a hit in the dark is counted as the
- * data has it.
+ * line counts the casts that trapped an enemy, not the enemies, and for Ice Shards, whose centre is
+ * estimated, that count is a floor; a hit in the dark is counted as the data has it.
  */
 public final class SkillEffectWording {
   private static final String MEAT_HOOK = "meat_hook";
@@ -100,17 +100,21 @@ public final class SkillEffectWording {
     if (trapped + missed == 0) {
       return Optional.empty();
     }
+    boolean estimated = ICE_SHARDS.equals(entryKey);
+    String total = "%d %s".formatted(casts, casts == 1 ? "cast" : "casts");
     StringBuilder line = new StringBuilder(possessive(hero)).append(' ').append(skill);
     line.append(
         trapped > 0
-            ? " trapped at least %d %s".formatted(trapped, trapped == 1 ? "enemy" : "enemies")
-            : " trapped no enemy that could be told");
-    line.append(" in %d %s".formatted(casts, casts == 1 ? "cast" : "casts"));
+            ? " trapped an enemy in %s%d of %s"
+                .formatted(estimated ? "at least " : "", trapped, total)
+            : " trapped no enemy that could be told in " + total);
     if (missed > 0) {
       line.append("; %d %s missed a seen enemy".formatted(missed, missed == 1 ? "cast" : "casts"));
     }
-    String centre = ICE_SHARDS.equals(entryKey) ? "shard centre" : "centre";
-    return Optional.of(line.append(" (the %s is estimated).".formatted(centre)).toString());
+    if (estimated) {
+      line.append(" (the shard centre is estimated)");
+    }
+    return Optional.of(line.append('.').toString());
   }
 
   private static Optional<String> promise(String hero, String skill, Map<String, Integer> f) {
