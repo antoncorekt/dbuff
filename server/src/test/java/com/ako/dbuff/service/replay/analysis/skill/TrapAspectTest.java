@@ -1,8 +1,10 @@
 package com.ako.dbuff.service.replay.analysis.skill;
 
+import com.ako.dbuff.service.constant.data.AbilityAttribute;
 import com.ako.dbuff.service.constant.data.AbilityConstant;
 import com.ako.dbuff.service.replay.CastSnapshot;
 import com.ako.dbuff.service.replay.CastSnapshot.HeroPoint;
+import com.ako.dbuff.service.replay.CastSnapshot.UnitPoint;
 import com.ako.dbuff.service.replay.CombatEvent;
 import com.ako.dbuff.service.replay.CombatEventKind;
 import com.ako.dbuff.service.replay.analysis.health.HeroHealth;
@@ -34,6 +36,16 @@ class TrapAspectTest {
   private static final double FORM = 101;
   private static final int CENTRE_X = 1200;
   private static final int FAR_X = 2000;
+  private static final String FIELD_MODIFIER = "modifier_disruptor_kinetic_field";
+  private static final double DELAYED_FORM = CAST + 2;
+  private static final Map<String, String> SHARD_NAMES =
+      Map.of(
+          "radiusAttribute",
+          "shard_width",
+          "speedAttribute",
+          "shard_speed",
+          "durationAttribute",
+          "shard_duration");
 
   private final List<CombatEvent> events = new ArrayList<>();
   private final List<CastSnapshot> snapshots = new ArrayList<>();
@@ -80,17 +92,22 @@ class TrapAspectTest {
   }
 
   private List<Outcome> judge() {
+    return judge(SHARD_NAMES, Map.of(), Optional.empty());
+  }
+
+  private List<Outcome> judge(
+      Map<String, String> names,
+      Map<String, Double> parameters,
+      Optional<AbilityConstant> constant) {
     List<Hero> heroes =
         List.of(
             hero(0, TUSK_ID, TUSK, RADIANT),
             hero(1, ALLY_ID, ALLY, RADIANT),
             hero(5, ENEMY_ID, ENEMY, DIRE),
             hero(6, OTHER_ID, OTHER, DIRE));
-    Match match =
-        new Match(
-            heroes, events, List.of(), name -> Optional.<AbilityConstant>empty(), () -> snapshots);
+    Match match = new Match(heroes, events, List.of(), name -> constant, () -> snapshots);
     SkillCatalogEntry entry =
-        new SkillCatalogEntry("ice_shards", List.of(SKILL), List.of("trap"), Map.of());
+        new SkillCatalogEntry("ice_shards", List.of(SKILL), List.of("trap"), parameters, names);
     return aspect.judge(
         new SkillContext(
             match,
@@ -307,5 +324,127 @@ class TrapAspectTest {
     }
 
     assertThat(outcomes()).doesNotContain(TrapAspect.TRAP);
+  }
+
+  private List<Outcome> judgeDelayed(Map<String, String> names) {
+    AbilityConstant constant =
+        AbilityConstant.builder()
+            .attrib(List.of(new AbilityAttribute("formation_time", List.of("2"))))
+            .build();
+    return judge(names, Map.of(), Optional.of(constant));
+  }
+
+  @Test
+  void withoutASpeedNameTheRingFormsAtTheCastPlusTheDelay() {
+    cast();
+    start(at(ENEMY_ID, CENTRE_X, 0), at(ALLY_ID, 200, 0));
+    enemyAt(FORM, CENTRE_X, 900);
+    for (int i = 0; i < 5; i++) {
+      enemyAt(DELAYED_FORM + i * 0.4, CENTRE_X, 0);
+    }
+
+    List<Outcome> result = judgeDelayed(Map.of("delayAttribute", "formation_time"));
+
+    assertThat(result).extracting(Outcome::outcome).containsExactly(TrapAspect.TRAP);
+  }
+
+  @Test
+  void aRetreatDegreesOf180NeverCountsAWalkBackAsATrap() {
+    cast();
+    start(at(ENEMY_ID, CENTRE_X, 0), at(ALLY_ID, 200, 0));
+    enemyAt(FORM, CENTRE_X, 0);
+    for (int i = 1; i < 10; i++) {
+      enemyAt(FORM + i * 0.4, 400, 0);
+    }
+
+    List<Outcome> result =
+        judge(SHARD_NAMES, Map.of("trapRetreatDegrees", 180.0), Optional.empty());
+
+    assertThat(result).extracting(Outcome::outcome).containsExactly(TrapAspect.MISS);
+  }
+
+  private void fieldModifier(double second) {
+    events.add(
+        new CombatEvent(
+            CombatEventKind.MODIFIER_ADD,
+            second,
+            TUSK,
+            ENEMY,
+            FIELD_MODIFIER,
+            HEROES,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0));
+  }
+
+  private void frameWithUnit(double second, UnitPoint unit, HeroPoint... heroes) {
+    snapshots.add(
+        new CastSnapshot(SKILL, CAST, second, TUSK_ID, 0, List.of(heroes), List.of(unit)));
+  }
+
+  @Test
+  void theUnitOfTheCastIsTheCentreBeforeTheModifierAndTheDamage() {
+    cast();
+    fieldModifier(CAST);
+    shardDamage(CAST);
+    UnitPoint unit = new UnitPoint(0, CENTRE_X);
+    frameWithUnit(CAST, unit, at(TUSK_ID, 0, 0), at(ENEMY_ID, FAR_X, 0), at(OTHER_ID, 0, 1200));
+    for (int i = 0; i < 10; i++) {
+      frameWithUnit(
+          FORM + i * 0.4, unit, at(TUSK_ID, 0, 0), at(ENEMY_ID, FAR_X, 0), at(OTHER_ID, 0, 1200));
+    }
+
+    List<Outcome> result =
+        judge(Map.of("centreModifier", FIELD_MODIFIER), Map.of(), Optional.empty());
+
+    assertThat(result).extracting(Outcome::outcome).containsExactly(TrapAspect.TRAP);
+    assertThat(result.getFirst().target()).isEqualTo(OTHER);
+    assertThat(result.getFirst().numbers())
+        .containsEntry("centreFromUnit", 1.0)
+        .doesNotContainKeys("centreFromModifier", "centreFromDamage");
+  }
+
+  @Test
+  void aCastWithAUnitIsJudgedWithoutAFacing() {
+    cast();
+    UnitPoint unit = new UnitPoint(0, CENTRE_X);
+    for (double second : new double[] {CAST, FORM}) {
+      snapshots.add(
+          new CastSnapshot(
+              SKILL,
+              CAST,
+              second,
+              TUSK_ID,
+              CastSnapshot.NO_FACING,
+              List.of(at(TUSK_ID, 0, 0), at(ENEMY_ID, 0, CENTRE_X)),
+              List.of(unit)));
+    }
+
+    List<Outcome> result = judge();
+
+    assertThat(result).extracting(Outcome::outcome).containsExactly(TrapAspect.TRAP);
+    assertThat(result.getFirst().numbers()).containsEntry("centreFromUnit", 1.0);
+  }
+
+  @Test
+  void withoutAUnitTheCentreMovesToTheEnemyWithTheModifier() {
+    cast();
+    fieldModifier(CAST + 0.2);
+    start(at(ENEMY_ID, FAR_X, 0));
+    for (int i = 0; i < 10; i++) {
+      enemyAt(FORM + i * 0.4, FAR_X, 0);
+    }
+
+    List<Outcome> result =
+        judge(Map.of("centreModifier", FIELD_MODIFIER), Map.of(), Optional.empty());
+
+    assertThat(result).extracting(Outcome::outcome).containsExactly(TrapAspect.TRAP);
+    assertThat(result.getFirst().numbers())
+        .containsEntry("centreFromModifier", 1.0)
+        .doesNotContainKey("centreFromUnit");
   }
 }

@@ -24,7 +24,11 @@ class ModifierWhitelistTest {
         "modifier_stunned",
         "modifier_rune_haste",
         "modifier_pudge_meat_hook",
-        "modifier_oracle_false_promise_timer"
+        "modifier_oracle_false_promise_timer",
+        "modifier_winter_wyvern_cold_embrace",
+        "modifier_dazzle_shallow_grave",
+        "modifier_mars_spear_impale",
+        "modifier_disruptor_kinetic_field"
       })
   void keeps_theItemEffectsAndTheExistingOnes(String name) {
     assertThat(ModifierWhitelist.keeps(name, 0)).isTrue();

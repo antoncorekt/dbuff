@@ -36,11 +36,15 @@ class HookAspectTest {
   private static final int FAR_ENEMY_ID = 12;
   private static final double CAST = 100;
   private static final int MAX_HP = 2000;
+  private static final String HOOK_MODIFIER = "modifier_pudge_meat_hook";
 
   private final List<CombatEvent> events = new ArrayList<>();
   private final List<FightDomain> fights = new ArrayList<>();
   private final List<CastSnapshot> snapshots = new ArrayList<>();
   private final HookAspect aspect = new HookAspect();
+  private Map<String, String> names =
+      Map.of("hitModifier", HOOK_MODIFIER, "speedAttribute", "hook_speed");
+  private Map<String, Double> parameters = Map.of();
 
   private static CombatEvent event(
       CombatEventKind kind,
@@ -58,14 +62,7 @@ class HookAspectTest {
   }
 
   private void hookHit(String target, double after) {
-    events.add(
-        event(
-            CombatEventKind.MODIFIER_ADD,
-            CAST + after,
-            PUDGE,
-            target,
-            HookAspect.HOOK_MODIFIER,
-            0));
+    events.add(event(CombatEventKind.MODIFIER_ADD, CAST + after, PUDGE, target, HOOK_MODIFIER, 0));
     events.add(event(CombatEventKind.DAMAGE, CAST + after, PUDGE, target, SKILL, 200));
   }
 
@@ -74,7 +71,11 @@ class HookAspectTest {
   }
 
   private void frame(int facing, HeroPoint... heroes) {
-    snapshots.add(new CastSnapshot(SKILL, CAST, CAST, PUDGE_ID, facing, List.of(heroes)));
+    frameAfter(0, facing, heroes);
+  }
+
+  private void frameAfter(double seconds, int facing, HeroPoint... heroes) {
+    snapshots.add(new CastSnapshot(SKILL, CAST, CAST + seconds, PUDGE_ID, facing, List.of(heroes)));
   }
 
   private static HeroPoint at(int id, int x, int y) {
@@ -112,7 +113,7 @@ class HookAspectTest {
             hero(6, FAR_ENEMY_ID, FAR_ENEMY, DIRE));
     Match match = new Match(heroes, events, fights, name -> constant, () -> snapshots);
     SkillCatalogEntry entry =
-        new SkillCatalogEntry("meat_hook", List.of(SKILL), List.of("hook"), Map.of());
+        new SkillCatalogEntry("meat_hook", List.of(SKILL), List.of("hook"), parameters, names);
     return aspect.judge(
         new SkillContext(
             match,
@@ -127,7 +128,8 @@ class HookAspectTest {
             .attrib(
                 List.of(
                     new AbilityAttribute("hook_speed", List.of("1600")),
-                    new AbilityAttribute("abilitycastrange", List.of("1300"))))
+                    new AbilityAttribute("abilitycastrange", List.of("1300")),
+                    new AbilityAttribute("abilitychanneltime", List.of("1"))))
             .build();
     return judge(Optional.of(constant));
   }
@@ -283,7 +285,7 @@ class HookAspectTest {
             CAST + 0.5,
             PUDGE,
             "npc_dota_creep",
-            HookAspect.HOOK_MODIFIER,
+            HOOK_MODIFIER,
             CombatEvent.ATTACKER_HERO,
             0,
             0,
@@ -315,6 +317,83 @@ class HookAspectTest {
     assertThat(judge(Optional.empty()))
         .extracting(Outcome::outcome)
         .containsExactly(HookAspect.SEEN_HIT);
+  }
+
+  @Test
+  void anEntryWithoutAHitModifierSeesAHitByDamageOnly() {
+    names = Map.of("speedAttribute", "hook_speed");
+    cast();
+    events.add(event(CombatEventKind.MODIFIER_ADD, CAST + 0.5, PUDGE, ENEMY, HOOK_MODIFIER, 0));
+    frame(0, at(PUDGE_ID, 0, 0), at(ALLY_ID, 0, 100), at(ENEMY_ID, 900, 0));
+
+    assertThat(outcomes()).containsExactly(HookAspect.SEEN_MISS);
+
+    events.add(event(CombatEventKind.DAMAGE, CAST + 0.5, PUDGE, ENEMY, SKILL, 200));
+
+    assertThat(outcomes()).containsExactly(HookAspect.SEEN_HIT);
+  }
+
+  @Test
+  void aDelayedSkillSeesAHitAfterTheDelayAndTheFlight() {
+    cast();
+    hookHit(ENEMY, 1.8);
+    frame(0, at(PUDGE_ID, 0, 0), at(ALLY_ID, 0, 100), at(ENEMY_ID, 900, 0));
+
+    assertThat(outcomes()).containsExactly(HookAspect.SEEN_MISS);
+
+    names = Map.of("speedAttribute", "hook_speed", "delayAttribute", "abilitychanneltime");
+    Outcome delayed = judge().getFirst();
+
+    assertThat(delayed.outcome()).isEqualTo(HookAspect.SEEN_HIT);
+    assertThat(delayed.numbers()).containsEntry("delay", 1.0);
+  }
+
+  @Test
+  void twoEnemiesHitByOneCastAreCounted() {
+    cast();
+    hookHit(ENEMY, 0.4);
+    hookHit(FAR_ENEMY, 0.6);
+    frame(
+        0, at(PUDGE_ID, 0, 0), at(ALLY_ID, 0, 100), at(ENEMY_ID, 600, 0), at(FAR_ENEMY_ID, 900, 0));
+
+    Outcome outcome = judge().getFirst();
+
+    assertThat(outcome.target()).isEqualTo(ENEMY);
+    assertThat(outcome.numbers()).containsEntry("heroesHit", 2.0);
+  }
+
+  @Test
+  void oneEnemyHitTwiceStoresNoHeroCount() {
+    cast();
+    hookHit(ENEMY, 0.4);
+    hookHit(ENEMY, 0.6);
+    frame(0, at(PUDGE_ID, 0, 0), at(ALLY_ID, 0, 100), at(ENEMY_ID, 900, 0));
+
+    assertThat(judge().getFirst().numbers()).doesNotContainKeys("heroesHit", "delay");
+  }
+
+  @Test
+  void theAimIsTheFacingThatLongAfterTheCastFromTheCastPositions() {
+    cast();
+    frame(90, at(PUDGE_ID, 0, 0), at(ALLY_ID, 0, 100), at(ENEMY_ID, 900, 0));
+    frameAfter(0.2, 180, at(PUDGE_ID, 0, 0), at(ENEMY_ID, 900, 0));
+    frameAfter(0.4, 0, at(PUDGE_ID, 0, 0), at(ENEMY_ID, 0, 3000));
+
+    assertThat(outcomes()).containsExactly(HookAspect.NOT_COUNTED);
+
+    parameters = Map.of("aimFacingSeconds", 0.4);
+
+    assertThat(outcomes()).containsExactly(HookAspect.SEEN_MISS);
+  }
+
+  @Test
+  void withoutALaterFrameTheAimIsTheFacingAtTheCast() {
+    parameters = Map.of("aimFacingSeconds", 0.4);
+    cast();
+    frame(0, at(PUDGE_ID, 0, 0), at(ALLY_ID, 0, 100), at(ENEMY_ID, 900, 0));
+    frameAfter(0.2, 90, at(PUDGE_ID, 0, 0), at(ENEMY_ID, 900, 0));
+
+    assertThat(outcomes()).containsExactly(HookAspect.SEEN_MISS);
   }
 
   @Test

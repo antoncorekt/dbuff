@@ -2,6 +2,8 @@ package com.ako.dbuff.service.ask;
 
 import com.ako.dbuff.service.replay.analysis.skill.HookAspect;
 import com.ako.dbuff.service.replay.analysis.skill.PromiseAspect;
+import com.ako.dbuff.service.replay.analysis.skill.SkillCatalogEntry;
+import com.ako.dbuff.service.replay.analysis.skill.SkillCatalogFile;
 import com.ako.dbuff.service.replay.analysis.skill.TrapAspect;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -31,7 +33,11 @@ class AskSystemPromptTest {
             PromiseAspect.SAVE,
             PromiseAspect.IMPACT,
             PromiseAspect.MISSED);
-    assertThat(prompt).contains("skill_effect", "meat_hook", "ice_shards", "false_promise");
+    List<String> entryKeys =
+        new SkillCatalogFile("replay/skills.yaml")
+            .entries().stream().map(SkillCatalogEntry::key).toList();
+    assertThat(prompt).contains("skill_effect");
+    entryKeys.forEach(key -> assertThat(prompt).contains("`" + key + "`"));
     figureKeys.forEach(key -> assertThat(prompt).containsPattern("\\b" + key + "\\b"));
   }
 }

@@ -1,5 +1,6 @@
 package com.ako.dbuff.service.replay;
 
+import jakarta.annotation.PostConstruct;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Set;
@@ -48,7 +49,17 @@ public class ReplayProcessingProperties {
 
   /** Skills whose casts get hero position snapshots; others are left out to keep memory small. */
   private Set<String> snapshotAbilities =
-      Set.of("pudge_meat_hook", "tusk_ice_shards", "oracle_false_promise");
+      Set.of(
+          "pudge_meat_hook",
+          "tusk_ice_shards",
+          "oracle_false_promise",
+          "mirana_arrow",
+          "mars_spear",
+          "windrunner_powershot",
+          "disruptor_kinetic_field");
+
+  /** Snapshot skills that leave a unit at the cast point, whose position is recorded too. */
+  private Set<String> snapshotUnitAbilities = Set.of("disruptor_kinetic_field");
 
   private int maxAttempts = 5;
 
@@ -74,6 +85,18 @@ public class ReplayProcessingProperties {
 
   /** Whole download, headers and body; a stalled body is cut off when this passes. */
   private int maxDownloadSeconds = 300;
+
+  @PostConstruct
+  void validate() {
+    for (String ability : snapshotUnitAbilities) {
+      if (!snapshotAbilities.contains(ability)) {
+        throw new IllegalStateException(
+            "replay.processing.snapshot-unit-abilities: '"
+                + ability
+                + "' is not in replay.processing.snapshot-abilities");
+      }
+    }
+  }
 
   /** Old retries and matches mapped long ago; worked on only when nothing else is waiting. */
   @Data

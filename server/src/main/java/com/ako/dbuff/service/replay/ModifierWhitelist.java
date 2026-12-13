@@ -44,7 +44,11 @@ public final class ModifierWhitelist {
           "modifier_truesight",
           "modifier_item_gem_of_true_sight",
           "modifier_pudge_meat_hook",
-          "modifier_oracle_false_promise_timer");
+          "modifier_oracle_false_promise_timer",
+          "modifier_winter_wyvern_cold_embrace",
+          "modifier_dazzle_shallow_grave",
+          "modifier_mars_spear_impale",
+          "modifier_disruptor_kinetic_field");
 
   /** The effects of the runes a hero picks up; a few events per pickup. */
   private static final String RUNE_PREFIX = "modifier_rune_";

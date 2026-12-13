@@ -1,4 +1,5 @@
 # First guesses, tuned in the review loop. Entry parameters replace the defaults of the same name.
+# Entry names are the modifiers and ability attributes the aspects read for the skill.
 parameters:
   dangerShare: 0.3
   dangerAbsolute: 300
@@ -32,9 +33,66 @@ entries:
   - key: false_promise
     abilities: [oracle_false_promise]
     aspects: [promise]
+    names:
+      timerModifier: modifier_oracle_false_promise_timer
   - key: meat_hook
     abilities: [pudge_meat_hook]
     aspects: [hook]
+    names:
+      hitModifier: modifier_pudge_meat_hook
+      speedAttribute: hook_speed
   - key: ice_shards
     abilities: [tusk_ice_shards]
     aspects: [trap]
+    names:
+      radiusAttribute: shard_width
+      speedAttribute: shard_speed
+      durationAttribute: shard_duration
+  - key: sacred_arrow
+    abilities: [mirana_arrow]
+    aspects: [hook]
+    parameters: { aimAngleDegrees: 8, fallbackHookRange: 3000 }
+    names:
+      speedAttribute: arrow_speed
+      rangeAttribute: arrow_range
+  - key: spear_of_mars
+    abilities: [mars_spear]
+    aspects: [hook]
+    parameters: { fallbackHookRange: 1200 }
+    names:
+      hitModifier: modifier_mars_spear_impale
+      speedAttribute: spear_speed
+      rangeAttribute: spear_range
+  - key: powershot
+    abilities: [windrunner_powershot]
+    aspects: [hook]
+    parameters: { aimAngleDegrees: 8, fallbackHookRange: 3000, aimFacingSeconds: 0.4 }
+    names:
+      speedAttribute: arrow_speed
+      rangeAttribute: arrow_range
+      delayAttribute: abilitychanneltime
+  - key: kinetic_field
+    abilities: [disruptor_kinetic_field]
+    aspects: [trap]
+    parameters:
+      trapRetreatDegrees: 180
+      fallbackShardRange: 900
+      fallbackShardRadius: 350
+      fallbackShardSeconds: 3.8
+    names:
+      radiusAttribute: radius
+      durationAttribute: duration
+      delayAttribute: formation_time
+      centreModifier: modifier_disruptor_kinetic_field
+  - key: shallow_grave
+    abilities: [dazzle_shallow_grave]
+    aspects: [promise]
+    parameters: { fallbackDurationSeconds: 5, fallbackCastRange: 900 }
+    names:
+      timerModifier: modifier_dazzle_shallow_grave
+  - key: cold_embrace
+    abilities: [winter_wyvern_cold_embrace]
+    aspects: [promise]
+    parameters: { fallbackDurationSeconds: 4, fallbackCastRange: 1000 }
+    names:
+      timerModifier: modifier_winter_wyvern_cold_embrace

@@ -3,8 +3,12 @@ package com.ako.dbuff.service.replay;
 import com.ako.dbuff.service.replay.report.ReplayReportProperties;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.boot.context.properties.source.ConfigurationPropertySources;
+import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Import;
 import org.springframework.core.env.MutablePropertySources;
 import org.springframework.core.env.SystemEnvironmentPropertySource;
 
@@ -54,6 +58,30 @@ class ReplayProcessingPropertiesTest {
 
     assertThat(properties.getSections()).containsOnlyKeys("lanes", "importantfights");
   }
+
+  @Test
+  void aUnitSkillThatIsNotASnapshotSkillFailsStartUp() {
+    ApplicationContextRunner runner =
+        new ApplicationContextRunner().withUserConfiguration(ProcessingConfig.class);
+
+    runner
+        .withPropertyValues("replay.processing.snapshot-abilities=pudge_meat_hook")
+        .run(
+            context ->
+                assertThat(context.getStartupFailure())
+                    .hasRootCauseInstanceOf(IllegalStateException.class)
+                    .rootCause()
+                    .hasMessageContaining("'disruptor_kinetic_field'"));
+    runner
+        .withPropertyValues(
+            "replay.processing.snapshot-abilities=pudge_meat_hook,disruptor_kinetic_field")
+        .run(context -> assertThat(context).hasNotFailed());
+  }
+
+  @Configuration
+  @EnableConfigurationProperties
+  @Import(ReplayProcessingProperties.class)
+  static class ProcessingConfig {}
 
   private static MutablePropertySources sources(Map<String, Object> environment) {
     MutablePropertySources sources = new MutablePropertySources();

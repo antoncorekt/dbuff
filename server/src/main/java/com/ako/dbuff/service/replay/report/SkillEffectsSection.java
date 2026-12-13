@@ -77,12 +77,16 @@ public class SkillEffectsSection implements ReplayReportSection {
 
   private Optional<String> line(
       SkillEffectDomain row, List<SkillCatalogEntry> entries, String hero) {
-    return SkillEffectWording.line(
-        row.getEntryKey(),
-        hero,
-        skillName(row.getEntryKey(), entries),
-        row.getCastCount() == null ? 0 : row.getCastCount(),
-        figures(row));
+    return SkillEffectWording.aspect(entries, row.getEntryKey())
+        .flatMap(
+            aspect ->
+                SkillEffectWording.line(
+                    aspect,
+                    row.getEntryKey(),
+                    hero,
+                    skillName(row.getEntryKey(), entries),
+                    row.getCastCount() == null ? 0 : row.getCastCount(),
+                    figures(row)));
   }
 
   private String skillName(String key, List<SkillCatalogEntry> entries) {

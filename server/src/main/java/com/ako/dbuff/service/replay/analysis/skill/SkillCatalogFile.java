@@ -12,7 +12,9 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
+import java.util.regex.Pattern;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.ClassPathResource;
@@ -20,14 +22,20 @@ import org.springframework.stereotype.Component;
 
 /**
  * The skill catalog, from the checked-in file {@code replay/skills.yaml}. Read strictly: an unknown
- * field, a repeated key or ability, or a bad number fails with every problem named.
+ * field, a repeated key or ability, or a bad number or name fails with every problem named.
  */
 @Component
 public class SkillCatalogFile {
   private record Content(Map<String, Double> parameters, List<Entry> entries) {}
 
   private record Entry(
-      String key, List<String> abilities, List<String> aspects, Map<String, Double> parameters) {}
+      String key,
+      List<String> abilities,
+      List<String> aspects,
+      Map<String, Double> parameters,
+      Map<String, String> names) {}
+
+  private static final Pattern NAME_VALUE = Pattern.compile("[a-z0-9_]+");
 
   private static final ObjectMapper MAPPER =
       new ObjectMapper(new YAMLFactory())
@@ -118,23 +126,44 @@ public class SkillCatalogFile {
         key,
         entry.abilities() == null ? List.of() : List.copyOf(entry.abilities()),
         entry.aspects() == null ? List.of() : List.copyOf(entry.aspects()),
-        Map.copyOf(merged));
+        Map.copyOf(merged),
+        names("'" + key + "' names", entry.names(), problems));
   }
 
-  private static boolean blankOrEmpty(List<String> names) {
-    return names == null
-        || names.isEmpty()
-        || names.stream().anyMatch(n -> n == null || n.isBlank());
+  private static boolean blankOrEmpty(List<String> values) {
+    return values == null
+        || values.isEmpty()
+        || values.stream().anyMatch(v -> v == null || v.isBlank());
   }
 
   private static Map<String, Double> numbers(
       String what, Map<String, Double> map, List<String> problems) {
-    Map<String, Double> out = new LinkedHashMap<>();
+    return valid(
+        what,
+        map,
+        value -> !value.isNaN() && !value.isInfinite() && value >= 0,
+        "a number of 0 or more",
+        problems);
+  }
+
+  private static Map<String, String> names(
+      String what, Map<String, String> map, List<String> problems) {
+    return valid(
+        what,
+        map,
+        value -> NAME_VALUE.matcher(value).matches(),
+        "a name matching " + NAME_VALUE,
+        problems);
+  }
+
+  private static <V> Map<String, V> valid(
+      String what, Map<String, V> map, Predicate<V> rule, String wanted, List<String> problems) {
+    Map<String, V> out = new LinkedHashMap<>();
     if (map != null) {
       map.forEach(
           (name, value) -> {
-            if (value == null || value.isNaN() || value.isInfinite() || value < 0) {
-              problems.add(what + " '" + name + "' must be a number of 0 or more");
+            if (value == null || !rule.test(value)) {
+              problems.add(what + " '" + name + "' must be " + wanted);
             } else {
               out.put(name, value);
             }
