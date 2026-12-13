@@ -1,7 +1,9 @@
 package com.ako.dbuff.service.replay.analysis.skill;
 
+import com.ako.dbuff.service.replay.ModifierWhitelist;
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 
@@ -129,6 +131,22 @@ class SkillCatalogFileTest {
                     "centreModifier", "modifier_disruptor_kinetic_field")),
             tuple("shallow_grave", Map.of("timerModifier", "modifier_dazzle_shallow_grave")),
             tuple("cold_embrace", Map.of("timerModifier", "modifier_winter_wyvern_cold_embrace")));
+  }
+
+  @Test
+  void theParserKeepsEveryModifierTheShippedFileNames() {
+    List<String> modifiers =
+        new SkillCatalogFile("replay/skills.yaml")
+            .entries().stream()
+                .flatMap(entry -> entry.names().entrySet().stream())
+                .filter(name -> name.getKey().endsWith("Modifier"))
+                .map(Map.Entry::getValue)
+                .toList();
+
+    // No stun duration: a modifier that is not a stun is kept by its name alone.
+    assertThat(modifiers)
+        .isNotEmpty()
+        .allSatisfy(name -> assertThat(ModifierWhitelist.keeps(name, 0)).as(name).isTrue());
   }
 
   @Test

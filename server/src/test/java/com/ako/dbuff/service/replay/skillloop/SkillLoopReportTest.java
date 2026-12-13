@@ -106,6 +106,23 @@ class SkillLoopReportTest {
   }
 
   @Test
+  void printsATimeBeforeTheHornWithItsSign() {
+    SkillEffectDomain effect =
+        SkillEffectDomain.builder()
+            .playerSlot(0L)
+            .entryKey("meat_hook")
+            .castCount(1)
+            .figures("{\"SEEN_HIT\":1}")
+            .details(
+                "[{\"second\":-26.2,\"target\":\"Axe\",\"outcome\":\"SEEN_HIT\",\"numbers\":{}}]")
+            .build();
+
+    String report = SkillLoopReport.render(data("All Pick", List.of(), List.of(), List.of(effect)));
+
+    assertThat(report).contains("  - SEEN_HIT -0:26 on Axe ()");
+  }
+
+  @Test
   void printsTheLineTheMatchReportWouldSayAboveTheDetailsAndNoneForNothingToSay() {
     SkillEffectDomain said =
         SkillEffectDomain.builder()

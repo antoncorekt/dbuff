@@ -10,6 +10,7 @@ import com.ako.dbuff.service.replay.analysis.role.RoleNames;
 import com.ako.dbuff.service.replay.analysis.skill.SkillCatalogFile;
 import com.ako.dbuff.service.replay.looprunner.ReviewLoopReport;
 import com.ako.dbuff.service.replay.report.AbilityLabels;
+import com.ako.dbuff.service.replay.report.GameTime;
 import com.ako.dbuff.service.replay.report.MissedPickWording;
 import com.ako.dbuff.service.replay.report.Prettify;
 import com.ako.dbuff.service.replay.report.SkillEffectWording;
@@ -33,7 +34,6 @@ final class SkillLoopReport {
   static final String SKILL_EFFECTS = "Skill effects";
 
   private static final int MAX_DETAIL_LINES = 40;
-  private static final int SECONDS_PER_MINUTE = 60;
   private static final ObjectMapper JSON = new ObjectMapper();
   private static final SkillCatalogFile CATALOG = new SkillCatalogFile("replay/skills.yaml");
 
@@ -199,17 +199,15 @@ final class SkillLoopReport {
             .limit(MAX_DETAIL_LINES)
             .map(
                 row -> {
-                  int second = (int) Math.round(((Number) row.get("second")).doubleValue());
                   String numbers =
                       ((Map<?, ?>) row.get("numbers"))
                           .entrySet().stream()
                               .map(e -> e.getKey() + " " + shorten(e.getValue()))
                               .collect(Collectors.joining(", "));
-                  return "%s %d:%02d on %s (%s)"
+                  return "%s %s on %s (%s)"
                       .formatted(
                           row.get("outcome"),
-                          Math.floorDiv(second, SECONDS_PER_MINUTE),
-                          Math.floorMod(second, SECONDS_PER_MINUTE),
+                          GameTime.clock(((Number) row.get("second")).doubleValue()),
                           row.get("target"),
                           numbers);
                 })
