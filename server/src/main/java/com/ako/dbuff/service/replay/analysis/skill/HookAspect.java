@@ -21,12 +21,12 @@ import org.springframework.stereotype.Component;
 /**
  * Judges a skill shot in a line from the caster (Meat Hook, an arrow, a spear), which may fly only
  * after a delay. The replay says no team sees a hero, so an enemy counts as seen when he stood
- * within {@code seenRange} of a living allied hero other than the caster at the cast; a hit without
- * a frame or without the target in it is not counted. The first hero hit decides: an enemy hit is a
- * seen or a dark hit; a miss counts only when a seen enemy was aimed at; an ally hit counts only as
- * a save; creep and farming casts are not counted. The aim is the caster's facing at the cast; an
- * entry whose caster is still turning then sets {@code aimFacingSeconds} to read it that much
- * later.
+ * within {@code seenRange} of a living hero of the caster's team, the caster included, at the cast;
+ * a hit without a frame or without the target in it is not counted. The first hero hit decides: an
+ * enemy hit is a seen or a dark hit; a miss counts only when a seen enemy was aimed at; an ally hit
+ * counts only as a save; creep and farming casts are not counted. The aim is the caster's facing at
+ * the cast; an entry whose caster is still turning then sets {@code aimFacingSeconds} to read it
+ * that much later.
  */
 @Component
 public class HookAspect implements SkillAspect {

@@ -40,6 +40,8 @@ class PromiseAspectTest {
   private final List<FightDomain> fights = new ArrayList<>();
   private final PromiseAspect aspect = new PromiseAspect();
   private String timerModifier = TIMER_MODIFIER;
+  private List<Double> cooldowns = List.of(110.0, 85.0, 60.0);
+  private Integer ownerMana;
 
   private static CombatEvent event(
       CombatEventKind kind,
@@ -97,8 +99,34 @@ class PromiseAspectTest {
         .build();
   }
 
+  private void stunOwner(double second, double seconds) {
+    events.add(
+        new CombatEvent(
+            CombatEventKind.MODIFIER_ADD,
+            second,
+            ENEMY,
+            OWNER,
+            "modifier_stunned",
+            HEROES,
+            0,
+            0,
+            (int) (seconds * 100),
+            0,
+            0,
+            0,
+            0));
+  }
+
   private Hero hero(long slot, String name, int team, int x) {
     ReplayPlayerTrackDomain track = track(80, x, 0);
+    if (ownerMana != null && OWNER.equals(name)) {
+      int[] mana = new int[200];
+      int[] percent = new int[200];
+      Arrays.fill(mana, ownerMana);
+      Arrays.fill(percent, 10);
+      track.setMana(mana);
+      track.setManaPercent(percent);
+    }
     return new Hero(slot, (int) slot * 2, name, team, track, new HeroHealth(name, events, track));
   }
 
@@ -135,6 +163,8 @@ class PromiseAspectTest {
                 List.of(
                     new AbilityAttribute("duration", List.of("7", "8.5", "10")),
                     new AbilityAttribute("abilitycastrange", List.of("700", "800", "900"))))
+            .cd(cooldowns)
+            .mc(List.of(100.0, 150.0, 200.0))
             .build();
     Match match =
         new Match(
@@ -304,6 +334,84 @@ class PromiseAspectTest {
   void anEnemyDeathIsNeverAMissedChance() {
     learned(1);
     death(200, ENEMY, ALLY, 0);
+
+    assertThat(outcomes()).isEmpty();
+  }
+
+  @Test
+  void oneReadySkillIsOneMissedChanceUntilItsCooldownWouldHavePassed() {
+    learned(1);
+    death(200.5, ALLY, ENEMY, 0);
+    death(200, ALLY, ENEMY, 0);
+    death(309, ALLY, ENEMY, 0);
+    death(310, ALLY, ENEMY, 0);
+
+    assertThat(judge()).extracting(Outcome::second).containsExactly(200.0, 310.0);
+  }
+
+  @Test
+  void withoutAKnownCooldownEveryDeathIsAMissedChance() {
+    cooldowns = null;
+    learned(1);
+    death(200, ALLY, ENEMY, 0);
+    death(201, ALLY, ENEMY, 0);
+
+    assertThat(outcomes()).containsExactly(PromiseAspect.MISSED, PromiseAspect.MISSED);
+  }
+
+  @Test
+  void aCastRightAfterTheDeathMeansNoMissedChance() {
+    learned(1);
+    death(200, ALLY, ENEMY, 0);
+    cast(202, OWNER);
+
+    assertThat(outcomes()).containsExactly(PromiseAspect.NOT_COUNTED);
+  }
+
+  @Test
+  void aCastLaterThanThatLeavesTheMissedChance() {
+    learned(1);
+    death(200, ALLY, ENEMY, 0);
+    cast(202.5, OWNER);
+
+    assertThat(outcomes())
+        .containsExactlyInAnyOrder(PromiseAspect.MISSED, PromiseAspect.NOT_COUNTED);
+  }
+
+  @Test
+  void anOwnerWithoutTheManaHasNoMissedChance() {
+    ownerMana = 99;
+    learned(1);
+    death(200, ALLY, ENEMY, 0);
+
+    assertThat(outcomes()).isEmpty();
+    ownerMana = 100;
+    assertThat(outcomes()).containsExactly(PromiseAspect.MISSED);
+  }
+
+  @Test
+  void anOwnerStunnedThroughTheWholeWindowHasNoMissedChance() {
+    learned(1);
+    stunOwner(197, 4);
+    death(200, ALLY, ENEMY, 0);
+
+    assertThat(outcomes()).isEmpty();
+  }
+
+  @Test
+  void anOwnerFreeForHalfASecondOfTheWindowHadAMissedChance() {
+    learned(1);
+    stunOwner(198.5, 4);
+    death(200, ALLY, ENEMY, 0);
+
+    assertThat(outcomes()).containsExactly(PromiseAspect.MISSED);
+  }
+
+  @Test
+  void anOwnerFreeForLessThanHalfASecondHadNoMissedChance() {
+    learned(1);
+    stunOwner(198.25, 4);
+    death(200, ALLY, ENEMY, 0);
 
     assertThat(outcomes()).isEmpty();
   }

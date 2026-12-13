@@ -2,19 +2,20 @@ package com.ako.dbuff.service.replay.analysis.death;
 
 import com.ako.dbuff.service.replay.CombatEvent;
 import com.ako.dbuff.service.replay.CombatEventKind;
+import com.ako.dbuff.service.replay.analysis.Disables;
 import com.ako.dbuff.service.replay.analysis.fight.FightAssessor.Trace;
 import com.ako.dbuff.service.replay.analysis.fight.FightDetector;
 import com.ako.dbuff.service.replay.analysis.state.HeroStateTimeline;
 import com.ako.dbuff.service.replay.map.MapLayout;
 import com.ako.dbuff.service.replay.map.Zone;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
  * Says what was going on around one hero death: where it happened, who did it, what the hero had to
@@ -37,15 +38,8 @@ public final class DeathAssessor {
           "item_overwhelming_blink",
           "item_arcane_blink");
   private static final Set<String> DISABLES =
-      Set.of(
-          "modifier_stunned",
-          "modifier_silence",
-          "modifier_silenced",
-          "modifier_hexxed",
-          "modifier_rooted",
-          "modifier_sleep",
-          "modifier_fear",
-          "modifier_taunt");
+      Stream.concat(Disables.CAST_BLOCKING.stream(), Stream.of("modifier_rooted"))
+          .collect(Collectors.toUnmodifiableSet());
   private static final int EXPIRY_WINDOW_SECONDS = 3;
   private static final int LONGEST_DISABLE_SECONDS = 60;
   private static final double MIN_HELD_SECONDS = 0.25;
@@ -171,7 +165,7 @@ public final class DeathAssessor {
         victimEvents.stream()
             .filter(e -> e.gameSecond() >= from - LONGEST_DISABLE_SECONDS)
             .toList();
-    double disabled = disabledSeconds(recent, from, death.second());
+    double disabled = Disables.seconds(recent, DISABLES, from, death.second());
     String pierced = piercedBy(recent, immunity, from, death.second());
     List<CombatEvent> hits = damage(victimEvents, from, death.second());
     long lookbackDamage = hits.stream().mapToLong(CombatEvent::value).sum();
@@ -366,59 +360,6 @@ public final class DeathAssessor {
   }
 
   /**
-   * The time the hero spent disabled in {@code [from, to]}, overlapping disables counted once. A
-   * disable that was removed early, by a dispel or by BKB, counts only until it was removed.
-   */
-  private static double disabledSeconds(List<CombatEvent> events, double from, double to) {
-    List<double[]> intervals = new ArrayList<>();
-    for (CombatEvent e : events) {
-      double length = disableLength(e);
-      if (length <= 0) {
-        continue;
-      }
-      double end = Math.min(e.gameSecond() + length, removedAt(events, e));
-      if (e.gameSecond() <= to && end >= from) {
-        intervals.add(new double[] {Math.max(from, e.gameSecond()), Math.min(to, end)});
-      }
-    }
-    intervals.sort(Comparator.comparingDouble(i -> i[0]));
-    double total = 0;
-    double end = Double.NEGATIVE_INFINITY;
-    for (double[] i : intervals) {
-      double start = Math.max(i[0], end);
-      if (i[1] > start) {
-        total += i[1] - start;
-      }
-      end = Math.max(end, i[1]);
-    }
-    return total;
-  }
-
-  /** How long the modifier disables, 0 when it is not a disable. */
-  private static double disableLength(CombatEvent e) {
-    if (e.kind() != CombatEventKind.MODIFIER_ADD) {
-      return 0;
-    }
-    if (e.aux() > 0) {
-      return e.aux() / (double) CENTISECONDS;
-    }
-    return DISABLES.contains(e.inflictor()) && e.aux2() > 0 ? e.aux2() / (double) CENTISECONDS : 0;
-  }
-
-  /** When the same modifier was next taken off the hero, or never. */
-  private static double removedAt(List<CombatEvent> events, CombatEvent added) {
-    return events.stream()
-        .filter(
-            r ->
-                r.kind() == CombatEventKind.MODIFIER_REMOVE
-                    && r.inflictor().equals(added.inflictor())
-                    && r.gameSecond() >= added.gameSecond())
-        .mapToDouble(CombatEvent::gameSecond)
-        .min()
-        .orElse(Double.POSITIVE_INFINITY);
-  }
-
-  /**
    * The disables of the lookback that took hold while spell immunity was on, so went through it. A
    * disable taken off at once, as when immunity blocks or strips it, did not take hold.
    */
@@ -427,10 +368,10 @@ public final class DeathAssessor {
     return events.stream()
         .filter(
             e ->
-                disableLength(e) > 0
+                Disables.length(e, DISABLES) > 0
                     && e.gameSecond() >= from
                     && e.gameSecond() <= to
-                    && removedAt(events, e) - e.gameSecond() > MIN_HELD_SECONDS
+                    && Disables.removedAt(events, e) - e.gameSecond() > MIN_HELD_SECONDS
                     && immunity.stream()
                         .anyMatch(w -> e.gameSecond() > w[0] && e.gameSecond() < w[1]))
         .map(CombatEvent::inflictor)

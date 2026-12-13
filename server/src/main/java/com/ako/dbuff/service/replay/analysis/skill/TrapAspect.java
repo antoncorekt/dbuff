@@ -366,7 +366,7 @@ public class TrapAspect implements SkillAspect {
     double seenRange = context.parameter(SEEN_RANGE, 1600);
     double reach =
         distance(caster, ring.x(), ring.y()) + ring.radius() + context.parameter(ENTER_MARGIN, 100);
-    List<HeroPoint> witnesses = view.witnesses(frame);
+    List<HeroPoint> witnesses = view.allyWitnesses(frame);
     List<HeroPoint> seen =
         frame.heroes().stream()
             .filter(h -> h.alive() && view.isEnemy(h))
