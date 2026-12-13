@@ -15,6 +15,7 @@ import java.util.stream.Collectors;
  * @param asker the player behind "me" and "my"; null when the asker is not linked to a player
  * @param today the date the question was asked
  * @param trackedGameModes the game modes tracked by the channel
+ * @param matchId the match of the report thread asked in, or null
  */
 public record AskContext(
     String instanceId,
@@ -22,7 +23,8 @@ public record AskContext(
     List<ResolvedPlayer> focusGroup,
     ResolvedPlayer asker,
     LocalDate today,
-    Set<String> trackedGameModes) {
+    Set<String> trackedGameModes,
+    Long matchId) {
 
   /** The block that opens the first user turn of a thread. */
   public String toPromptBlock() {
@@ -34,11 +36,16 @@ public record AskContext(
         + today
         + "\nTracked game modes: "
         + String.join(", ", trackedGameModes)
+        + matchLine()
         + "\nFocus group: "
         + players
         + "\n"
         + askerLine()
         + "\n</context>\n\n";
+  }
+
+  private String matchLine() {
+    return matchId == null ? "" : "\nMatch of this thread (\"this match\"): " + matchId;
   }
 
   /** Opens every later user turn, since anyone in the thread may ask it. */

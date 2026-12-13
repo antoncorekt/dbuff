@@ -41,6 +41,7 @@ public class AskThreadRunner {
    * @param focusGroup the tracked players of the channel
    * @param trackedGameModes the game modes tracked by the channel
    * @param question the question text
+   * @param matchId the match of the report thread asked in, or null
    */
   public record AskRequest(
       String instanceId,
@@ -49,7 +50,8 @@ public class AskThreadRunner {
       String starterDiscordUserId,
       List<ResolvedPlayer> focusGroup,
       Set<String> trackedGameModes,
-      String question) {}
+      String question,
+      Long matchId) {}
 
   private static final class Lease {
     final ReentrantLock lock = new ReentrantLock(true);
@@ -87,31 +89,38 @@ public class AskThreadRunner {
               .createThreadChannel(name)
               .setAutoArchiveDuration(ThreadChannel.AutoArchiveDuration.TIME_24_HOURS)
               .complete();
-      conversation.openThread(
-          thread.getId(),
-          request.instanceId(),
-          request.channelId(),
-          request.starterDiscordUserId());
+      open(thread, request);
     } catch (Exception e) {
       log.error("Ask could not open a thread in channel {}", request.channelId(), e);
       message.reply("❌ Couldn't answer: " + describe(e)).queue();
       return;
     }
-    run(thread, request);
+    run(thread, request, () -> {});
+  }
+
+  /** Starts a conversation in a thread that already exists, and answers in it. */
+  public void startInThread(ThreadChannel thread, AskRequest request) {
+    run(thread, request, () -> open(thread, request));
+  }
+
+  private void open(ThreadChannel thread, AskRequest request) {
+    conversation.openThread(
+        thread.getId(), request.instanceId(), request.channelId(), request.starterDiscordUserId());
   }
 
   /** Answers a follow-up in an existing ask thread. */
   public void followUp(ThreadChannel thread, AskRequest request) {
-    run(thread, request);
+    run(thread, request, () -> {});
   }
 
-  private void run(ThreadChannel thread, AskRequest request) {
+  private void run(ThreadChannel thread, AskRequest request, Runnable prepare) {
     String threadId = thread.getId();
     Lease lease = acquire(threadId);
     lease.lock.lock();
     ScheduledFuture<?> typingTask = null;
     try {
       typingTask = startTyping(thread);
+      prepare.run();
       AskContext context =
           new AskContext(
               request.instanceId(),
@@ -119,7 +128,8 @@ public class AskThreadRunner {
               request.focusGroup(),
               request.asker(),
               LocalDate.now(ZoneOffset.UTC),
-              request.trackedGameModes());
+              request.trackedGameModes(),
+              request.matchId());
       AskAnswer answer = conversation.answer(threadId, context, request.question());
       post(thread, answer.text());
     } catch (Exception e) {

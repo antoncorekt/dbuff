@@ -9,7 +9,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class AskTriggerTest {
 
   private static MessageFacts channel(String content) {
-    return new MessageFacts(false, false, false, content, false, "!");
+    return new MessageFacts(false, false, false, false, false, content, false, "!");
   }
 
   @Test
@@ -20,7 +20,9 @@ class AskTriggerTest {
 
   @Test
   void aMessageInAnAskThread_isAFollowUp() {
-    assertThat(AskTrigger.decide(new MessageFacts(false, true, true, "and last week?", false, "!")))
+    assertThat(
+            AskTrigger.decide(
+                new MessageFacts(false, true, true, false, false, "and last week?", false, "!")))
         .isEqualTo(Decision.FOLLOW_UP);
   }
 
@@ -36,19 +38,25 @@ class AskTriggerTest {
 
   @Test
   void aMessageWithAnImage_isIgnored() {
-    assertThat(AskTrigger.decide(new MessageFacts(false, false, false, "look", true, "!")))
+    assertThat(
+            AskTrigger.decide(
+                new MessageFacts(false, false, false, false, false, "look", true, "!")))
         .isEqualTo(Decision.IGNORE);
   }
 
   @Test
   void aBot_isIgnored() {
-    assertThat(AskTrigger.decide(new MessageFacts(true, false, false, "hello", false, "!")))
+    assertThat(
+            AskTrigger.decide(
+                new MessageFacts(true, false, false, false, false, "hello", false, "!")))
         .isEqualTo(Decision.IGNORE);
   }
 
   @Test
   void aThreadThatIsNotAnAskThread_isIgnored() {
-    assertThat(AskTrigger.decide(new MessageFacts(false, true, false, "hello", false, "!")))
+    assertThat(
+            AskTrigger.decide(
+                new MessageFacts(false, true, false, false, false, "hello", false, "!")))
         .isEqualTo(Decision.IGNORE);
   }
 
@@ -60,7 +68,33 @@ class AskTriggerTest {
 
   @Test
   void aCommandInAnAskThread_isIgnored() {
-    assertThat(AskTrigger.decide(new MessageFacts(false, true, true, "!stats", false, "!")))
+    assertThat(
+            AskTrigger.decide(
+                new MessageFacts(false, true, true, false, false, "!stats", false, "!")))
         .isEqualTo(Decision.IGNORE);
+  }
+
+  private static MessageFacts matchThread(boolean askThread, boolean addressed, String content) {
+    return new MessageFacts(false, true, askThread, true, addressed, content, false, "!");
+  }
+
+  @Test
+  void chatterInAMatchThread_isIgnoredEvenOnceAConversationExists() {
+    assertThat(AskTrigger.decide(matchThread(false, false, "gg"))).isEqualTo(Decision.IGNORE);
+    assertThat(AskTrigger.decide(matchThread(true, false, "gg"))).isEqualTo(Decision.IGNORE);
+  }
+
+  @Test
+  void aMentionInAMatchThread_startsAndThenContinuesTheConversation() {
+    assertThat(AskTrigger.decide(matchThread(false, true, "who fed?")))
+        .isEqualTo(Decision.FIRST_IN_MATCH_THREAD);
+    assertThat(AskTrigger.decide(matchThread(true, true, "and why?")))
+        .isEqualTo(Decision.FOLLOW_UP);
+  }
+
+  @Test
+  void aCommandOrNothingAfterTheMention_isIgnored() {
+    assertThat(AskTrigger.decide(matchThread(false, true, "!stats"))).isEqualTo(Decision.IGNORE);
+    assertThat(AskTrigger.decide(matchThread(false, true, ""))).isEqualTo(Decision.IGNORE);
   }
 }

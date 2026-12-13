@@ -87,7 +87,8 @@ public class AskDebugResource {
             focusGroup,
             asker,
             LocalDate.now(ZoneOffset.UTC),
-            instance.getGameModes());
+            instance.getGameModes(),
+            null);
     AskAnswer answer = conversation.answer(threadId, context, request.question());
     return ResponseEntity.ok(
         new DebugAskResponse(threadId, answer.text(), answer.stopReason(), answer.toolCalls()));

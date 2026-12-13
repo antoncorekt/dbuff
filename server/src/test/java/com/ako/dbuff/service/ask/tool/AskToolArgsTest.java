@@ -24,7 +24,8 @@ class AskToolArgsTest {
   private static final ResolvedPlayer ANN = new ResolvedPlayer(1L, "Ann");
   private static final ResolvedPlayer BOB = new ResolvedPlayer(2L, "Bob");
   private static final AskContext CTX =
-      new AskContext("i", "chan", List.of(ANN, BOB), ANN, LocalDate.of(2026, 11, 22), Set.of());
+      new AskContext(
+          "i", "chan", List.of(ANN, BOB), ANN, LocalDate.of(2026, 11, 22), Set.of(), null);
 
   private final PlayerReferenceResolver resolver = mock(PlayerReferenceResolver.class);
   private final AskToolArgs args = new AskToolArgs(resolver);
