@@ -7,11 +7,13 @@ import com.ako.dbuff.service.discord.command.CommandContext;
 import com.ako.dbuff.service.discord.command.DbuffCommand;
 import com.ako.dbuff.service.discord.command.SkillNameIndex;
 import com.ako.dbuff.service.discord.command.SkillsOptions;
+import com.ako.dbuff.service.discord.command.WindrunLinks;
 import com.ako.dbuff.service.replay.analysis.skillstat.SkillAnswer;
 import com.ako.dbuff.service.replay.analysis.skillstat.SkillLookup;
 import com.ako.dbuff.service.replay.analysis.skillstat.SkillStatNames;
 import com.ako.dbuff.service.replay.analysis.skillstat.SkillStatProperties;
 import com.ako.dbuff.service.replay.analysis.skillstat.SkillStatWording;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -51,6 +53,7 @@ public class SkillsCommand implements DbuffCommand {
   private final SkillStatWording wording;
   private final SkillStatNames names;
   private final SkillStatProperties properties;
+  private final WindrunLinks windrun;
 
   @Override
   public String getName() {
@@ -179,7 +182,7 @@ public class SkillsCommand implements DbuffCommand {
     long heroId = heroes.get(0);
     String heroName = names.hero(heroId);
     AsyncReply reply = acknowledge(context, heroName);
-    work(reply, heroName, () -> heroLines(heroId, heroName));
+    work(reply, heroName, () -> heroLines(heroId, heroName), windrun.hero(heroId));
   }
 
   private Optional<Long> pick(CommandContext context, String typed) {
@@ -212,7 +215,7 @@ public class SkillsCommand implements DbuffCommand {
     if (withInput == null) {
       String title = names.skill(first.get());
       AsyncReply reply = acknowledge(context, title);
-      work(reply, title, () -> skillLines(first.get()));
+      work(reply, title, () -> skillLines(first.get()), windrun.skill(first.get()));
       return;
     }
     Optional<Long> second = pick(context, withInput);
@@ -225,7 +228,11 @@ public class SkillsCommand implements DbuffCommand {
     }
     String title = names.skill(first.get()) + " with " + names.skill(second.get());
     AsyncReply reply = acknowledge(context, title);
-    work(reply, title, () -> pairLines(first.get(), second.get()));
+    work(
+        reply,
+        title,
+        () -> pairLines(first.get(), second.get()),
+        windrun.pairsOf(first.get(), names.skill(first.get())));
   }
 
   private List<String> heroLines(long heroId, String heroName) {
@@ -277,9 +284,13 @@ public class SkillsCommand implements DbuffCommand {
     return String.join("\n", rows.stream().map(this::describe).toList());
   }
 
-  private void work(AsyncReply reply, String title, Supplier<List<String>> lines) {
+  /** Posts the answer with the windrun.io link as its last line. */
+  private void work(
+      AsyncReply reply, String title, Supplier<List<String>> lines, String windrunLink) {
     try {
-      reply.post(String.join("\n", lines.get()));
+      List<String> all = new ArrayList<>(lines.get());
+      all.add(windrunLink);
+      reply.post(String.join("\n", all));
     } catch (RuntimeException e) {
       log.warn("Skill statistics for {} failed", title, e);
       reply.fail("⚠️ Could not fetch statistics for " + title + ". Try again later.");
