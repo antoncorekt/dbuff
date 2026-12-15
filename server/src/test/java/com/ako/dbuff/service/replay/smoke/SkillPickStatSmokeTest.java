@@ -14,6 +14,7 @@ import com.ako.dbuff.service.constant.data.HeroConstant;
 import com.ako.dbuff.service.constant.data.HeroesAbilityConstant;
 import com.ako.dbuff.service.discord.command.FakeCommandContext;
 import com.ako.dbuff.service.discord.command.SkillNameIndex;
+import com.ako.dbuff.service.discord.command.WindrunLinks;
 import com.ako.dbuff.service.discord.command.impl.SkillsCommand;
 import com.ako.dbuff.service.replay.analysis.skillstat.SkillLookup;
 import com.ako.dbuff.service.replay.analysis.skillstat.SkillPickStatAnalyzer;
@@ -222,7 +223,8 @@ class SkillPickStatSmokeTest extends ReplayPipelineFixture {
         skillLookup,
         wording,
         names,
-        skillStatProperties);
+        skillStatProperties,
+        new WindrunLinks());
   }
 
   private void ask(List<String> out, String typed, String... options) {

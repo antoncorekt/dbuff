@@ -5,6 +5,7 @@ import com.ako.dbuff.service.constant.ConstantNameResolver;
 import com.ako.dbuff.service.discord.command.FakeCommandContext;
 import com.ako.dbuff.service.discord.command.SkillNameIndex;
 import com.ako.dbuff.service.discord.command.SkillsOptions;
+import com.ako.dbuff.service.discord.command.WindrunLinks;
 import com.ako.dbuff.service.replay.analysis.skillstat.SkillAnswer;
 import com.ako.dbuff.service.replay.analysis.skillstat.SkillLookup;
 import com.ako.dbuff.service.replay.analysis.skillstat.SkillStatKind;
@@ -51,7 +52,8 @@ class SkillsCommandTest {
             lookup,
             new SkillStatWording(names),
             names,
-            new SkillStatProperties());
+            new SkillStatProperties(),
+            new WindrunLinks());
     Mockito.when(index.heroes("Axe")).thenReturn(List.of(2L));
     Mockito.when(index.heroes("Axx")).thenReturn(List.of());
     Mockito.when(index.heroes("Twin")).thenReturn(List.of(2L, 5L));
@@ -191,7 +193,8 @@ class SkillsCommandTest {
             Axe: 54% in 120 games
             Axe's skills, most reliable win rate first:
             Axe with Storm Bolt: 55% in 40 games
-            Axe with Thunder Clap: 33% in only 3 games\
+            Axe with Thunder Clap: 33% in only 3 games
+            All Ability Draft games: [windrun.io](<https://windrun.io/heroes/2>)\
             """);
   }
 
@@ -205,7 +208,12 @@ class SkillsCommandTest {
     command.execute(null, context);
 
     assertThat(context.getPosts().get(0))
-        .isEqualTo("Ability Draft, the last 12 months\nAxe: no games in the last 12 months");
+        .isEqualTo(
+            """
+            Ability Draft, the last 12 months
+            Axe: no games in the last 12 months
+            All Ability Draft games: [windrun.io](<https://windrun.io/heroes/2>)\
+            """);
   }
 
   @Test
@@ -297,7 +305,8 @@ class SkillsCommandTest {
             """
             Ability Draft, the last 12 months
             Storm Bolt: 53% in 80 games
-            Best on: Axe with Storm Bolt: 67% in 12 games\
+            Best on: Axe with Storm Bolt: 67% in 12 games
+            All Ability Draft games: [windrun.io](<https://windrun.io/abilities/1>)\
             """);
   }
 
@@ -329,7 +338,8 @@ class SkillsCommandTest {
     assertThat(context.getPosts().get(0))
         .endsWith(
             "Storm Bolt with Thunder Clap: 57% in 14 games, 5 points above what each gives"
-                + " alone");
+                + " alone\nAll Ability Draft games:"
+                + " [Storm Bolt pairs on windrun.io](<https://windrun.io/abilities/1>)");
   }
 
   @Test
