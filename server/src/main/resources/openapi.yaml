@@ -3432,11 +3432,136 @@ components:
           type: number
           format: double
           description: "Margin"
+        terms:
+          $ref: '#/components/schemas/LaneTerms'
+        tenMinuteGold:
+          type: number
+          format: double
+          description: "Average gold per hero at 10:00 of this side minus the other side, absent without a gold series"
+        tenMinuteGoldLeadPercent:
+          type: number
+          format: double
+          description: "The ten-minute gold lead as a percent of the other side's gold per hero"
+        tenMinuteResult:
+          type: string
+          description: "Second verdict from gold at 10:00 per hero, within 8 percent is even; for comparison with result"
         reasons:
           type: array
           items:
             $ref: '#/components/schemas/LaneReason'
           description: "Ranked reasons"
+    LaneTerms:
+      type: object
+      description: "The six parts the margin is the sum of. Absent on rows analysed before lane analysis version 4."
+      properties:
+        creep:
+          type: number
+          format: double
+          description: "Creep score part"
+        xp:
+          type: number
+          format: double
+          description: "Experience gained part"
+        level:
+          type: number
+          format: double
+          description: "Average level part"
+        kill:
+          type: number
+          format: double
+          description: "Kills part"
+        deny:
+          type: number
+          format: double
+          description: "Denies part"
+        tower:
+          type: number
+          format: double
+          description: "Tower part"
+    LanePlayer:
+      type: object
+      description: "What one hero did inside his laning window."
+      properties:
+        slot:
+          type: integer
+          format: int64
+          description: "Player slot"
+        pairId:
+          type: integer
+          format: int32
+          description: "Lane pair ID"
+        lastHits:
+          type: integer
+          format: int32
+          description: "Last hits in the window"
+        meleeLastHits:
+          type: integer
+          format: int32
+          description: "Melee creep last hits"
+        rangedLastHits:
+          type: integer
+          format: int32
+          description: "Ranged creep last hits"
+        siegeLastHits:
+          type: integer
+          format: int32
+          description: "Siege creep last hits"
+        otherLastHits:
+          type: integer
+          format: int32
+          description: "Other lane creep last hits"
+        denies:
+          type: integer
+          format: int32
+          description: "Denies in the window"
+        creepScore:
+          type: number
+          format: double
+          description: "Value-weighted score of last hits and denies"
+        sideShare:
+          type: number
+          format: double
+          description: "Share of the creep score of his side of the lane"
+        xp:
+          type: number
+          format: double
+          description: "Experience gained in the window"
+        gold:
+          type: number
+          format: double
+          description: "Gold gained in the window"
+        level:
+          type: integer
+          format: int32
+          description: "Level when the window ended"
+        ultimateSeconds:
+          type: integer
+          format: int32
+          description: "Game second he reached level 6, when within the window"
+        kills:
+          type: integer
+          format: int32
+          description: "Kills in the window"
+        deaths:
+          type: integer
+          format: int32
+          description: "Deaths in the window"
+        heroDamageDealt:
+          type: integer
+          format: int64
+          description: "Hero damage dealt in the window"
+        heroDamageTaken:
+          type: integer
+          format: int64
+          description: "Hero damage taken in the window"
+        towerDamage:
+          type: integer
+          format: int64
+          description: "Tower damage in the window"
+        stacks:
+          type: integer
+          format: int32
+          description: "Camps stacked in the window"
     LanesSection:
       type: object
       description: "Section lanes."
@@ -3451,6 +3576,11 @@ components:
           items:
             $ref: '#/components/schemas/LaneResult'
           description: "Lane results"
+        players:
+          type: array
+          items:
+            $ref: '#/components/schemas/LanePlayer'
+          description: "Lane numbers of each hero"
     ItemEfficiency:
       type: object
       description: "Efficiency of one purchase."
