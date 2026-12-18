@@ -3437,11 +3437,11 @@ components:
         tenMinuteGold:
           type: number
           format: double
-          description: "Average gold per hero at 10:00 of this side minus the other side, absent without a gold series"
+          description: "Average gold per hero of this side at 10:00, absent when the gold series do not reach 10:00"
         tenMinuteGoldLeadPercent:
           type: number
           format: double
-          description: "The ten-minute gold lead as a percent of the other side's gold per hero"
+          description: "This side's gold lead at 10:00 in percent of the lower side, negative when behind"
         tenMinuteResult:
           type: string
           description: "Second verdict from gold at 10:00 per hero, within 8 percent is even; for comparison with result"
