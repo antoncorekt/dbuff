@@ -86,5 +86,32 @@ public class LaneResultDomain {
   /** The weighted lead of this side, from -1 to about 1; the other side has the opposite sign. */
   private Double margin;
 
+  /** The weighted creep score part of the margin. */
+  private Double creepTerm;
+
+  /** The weighted experience part of the margin. */
+  private Double xpTerm;
+
+  /** The weighted level part of the margin. */
+  private Double levelTerm;
+
+  /** The weighted kills part of the margin. */
+  private Double killTerm;
+
+  /** The weighted denies part of the margin. */
+  private Double denyTerm;
+
+  /** The tower bonus: positive when the other side's tower fell, negative for its own. */
+  private Double towerTerm;
+
+  /** This side's average gold per hero at 10:00; null when the series do not reach 10:00. */
+  private Double tenMinuteGold;
+
+  /** This side's lead at 10:00 in percent of the lower side; negative when behind. */
+  private Double tenMinuteGoldLeadPercent;
+
+  /** WON, LOST or EVEN by the ten-minute gold lead. */
+  private String tenMinuteResult;
+
   private Integer analysisVersion;
 }

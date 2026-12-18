@@ -851,6 +851,46 @@ class ReplayPostgresSmokeTest extends ReplayPipelineFixture {
                           assertThat(o.getTeam()).isNotEqualTo(r.getTeam());
                           assertThat(o.getMargin()).isCloseTo(-r.getMargin(), within(1e-9));
                         }));
+    results.stream()
+        .filter(r -> !"UNCONTESTED".equals(r.getResult()))
+        .forEach(
+            r -> {
+              assertThat(
+                      r.getCreepTerm()
+                          + r.getXpTerm()
+                          + r.getLevelTerm()
+                          + r.getKillTerm()
+                          + r.getDenyTerm()
+                          + r.getTowerTerm())
+                  .as("%s lane %d: the terms add up to the margin", id, r.getPairId())
+                  .isCloseTo(r.getMargin(), within(1e-9));
+              LaneResultDomain o =
+                  results.stream()
+                      .filter(
+                          x ->
+                              x.getPairId().equals(r.getPairId())
+                                  && !x.getTeam().equals(r.getTeam()))
+                      .findFirst()
+                      .orElseThrow();
+              assertThat(o.getCreepTerm()).isCloseTo(-r.getCreepTerm(), within(1e-9));
+              assertThat(o.getTowerTerm()).isCloseTo(-r.getTowerTerm(), within(1e-9));
+              if (r.getTenMinuteResult() != null && o.getTenMinuteResult() != null) {
+                assertThat(o.getTenMinuteGoldLeadPercent())
+                    .as("%s lane %d: opposite ten-minute leads", id, r.getPairId())
+                    .isCloseTo(-r.getTenMinuteGoldLeadPercent(), within(1e-9));
+                assertThat(
+                        "EVEN".equals(r.getTenMinuteResult())
+                            ? "EVEN".equals(o.getTenMinuteResult())
+                            : !r.getTenMinuteResult().equals(o.getTenMinuteResult()))
+                    .as("%s lane %d: opposite ten-minute results", id, r.getPairId())
+                    .isTrue();
+              }
+            });
+    if ("9038725154".equals(id)) {
+      assertThat(results)
+          .as("%s: a lane has a ten-minute result", id)
+          .anyMatch(r -> r.getTenMinuteResult() != null);
+    }
     assertThat(laneReasonRepo.findByMatchId(matchId))
         .as("%s: reasons are ranked from 1", id)
         .isNotEmpty()
@@ -861,8 +901,13 @@ class ReplayPostgresSmokeTest extends ReplayPipelineFixture {
         results.stream()
             .map(
                 r ->
-                    "%d %s %s %.2f"
-                        .formatted(r.getPairId(), r.getTeam(), r.getResult(), r.getMargin()))
+                    "%d %s %s %.2f ten-minute %s"
+                        .formatted(
+                            r.getPairId(),
+                            r.getTeam(),
+                            r.getResult(),
+                            r.getMargin(),
+                            r.getTenMinuteResult()))
             .toList());
   }
 

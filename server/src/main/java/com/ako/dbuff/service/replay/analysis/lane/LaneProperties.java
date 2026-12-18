@@ -120,6 +120,9 @@ public class LaneProperties {
   /** The reasons kept per side of a lane. */
   private int reasonsPerSide = 6;
 
+  /** The lead at 10:00, in percent of the lower side's gold, inside which the lane is even. */
+  private double tenMinuteEvenPercent = 8.0;
+
   @PostConstruct
   void validate() {
     require(shadowDistance > 0, "shadow-distance must be positive, not " + shadowDistance);
@@ -127,6 +130,9 @@ public class LaneProperties {
         shadowMinShare > 0 && shadowMinShare <= 1,
         "shadow-min-share must be in (0, 1], not " + shadowMinShare);
     require(shadowMinSeconds > 0, "shadow-min-seconds must be positive, not " + shadowMinSeconds);
+    require(
+        tenMinuteEvenPercent > 0,
+        "ten-minute-even-percent must be positive, not " + tenMinuteEvenPercent);
   }
 
   private static void require(boolean ok, String message) {

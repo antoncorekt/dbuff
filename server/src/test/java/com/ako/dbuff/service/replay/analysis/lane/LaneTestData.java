@@ -5,6 +5,14 @@ import com.ako.dbuff.service.replay.analysis.activity.ActivitySegment;
 import com.ako.dbuff.service.replay.map.Zone;
 
 final class LaneTestData {
+  static MinuteSeries goldSeries(long perMinute, int minutes) {
+    java.util.Map<Integer, Long> totals = new java.util.TreeMap<>();
+    for (int minute = 0; minute <= minutes; minute++) {
+      totals.put(minute, perMinute * minute);
+    }
+    return new MinuteSeries(totals);
+  }
+
   private LaneTestData() {}
 
   static ActivitySegment inLane(int from, int to, Zone.Lane lane) {
