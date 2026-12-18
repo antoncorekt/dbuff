@@ -8,6 +8,7 @@ import com.ako.dbuff.dao.model.FightReasonDomain;
 import com.ako.dbuff.dao.model.FightVisionDomain;
 import com.ako.dbuff.dao.model.ItemEfficiencyDomain;
 import com.ako.dbuff.dao.model.LaneAssignmentDomain;
+import com.ako.dbuff.dao.model.LanePlayerStatDomain;
 import com.ako.dbuff.dao.model.LaneReasonDomain;
 import com.ako.dbuff.dao.model.LaneResultDomain;
 import com.ako.dbuff.dao.model.ObjectiveConversionDomain;
@@ -28,6 +29,7 @@ import com.ako.dbuff.dao.repo.FightRepo;
 import com.ako.dbuff.dao.repo.FightVisionRepo;
 import com.ako.dbuff.dao.repo.ItemEfficiencyRepo;
 import com.ako.dbuff.dao.repo.LaneAssignmentRepo;
+import com.ako.dbuff.dao.repo.LanePlayerStatRepo;
 import com.ako.dbuff.dao.repo.LaneReasonRepo;
 import com.ako.dbuff.dao.repo.LaneResultRepo;
 import com.ako.dbuff.dao.repo.ObjectiveConversionRepo;
@@ -100,6 +102,7 @@ class SectionReadersTest {
   @Autowired private LaneAssignmentRepo assignmentRepo;
   @Autowired private LaneResultRepo resultRepo;
   @Autowired private LaneReasonRepo laneReasonRepo;
+  @Autowired private LanePlayerStatRepo lanePlayerRepo;
   @Autowired private ItemEfficiencyRepo itemRepo;
   @Autowired private TeamRotationRepo rotationRepo;
   @Autowired private TeamSplitStretchRepo stretchRepo;
@@ -369,6 +372,70 @@ class SectionReadersTest {
     assertThat(read.results().get(0).slots()).containsExactlyInAnyOrder(1L, 3L);
     assertThat(read.results().get(0).margin()).isEqualTo(0.42);
     assertThat(read.results().get(0).reasons()).extracting("code").containsExactly("CREEP_EDGE");
+  }
+
+  @Test
+  void lanes_resultCarriesTermsAndTenMinuteVerdict() {
+    resultRepo.save(
+        LaneResultDomain.builder()
+            .matchId(MATCH)
+            .pairId(1)
+            .team("RADIANT")
+            .result("WON")
+            .margin(0.3)
+            .creepTerm(0.1)
+            .xpTerm(0.05)
+            .levelTerm(0.05)
+            .killTerm(0.0)
+            .denyTerm(0.0)
+            .towerTerm(0.1)
+            .tenMinuteGold(150.0)
+            .tenMinuteGoldLeadPercent(12.5)
+            .tenMinuteResult("WON")
+            .build());
+    resultRepo.save(
+        LaneResultDomain.builder()
+            .matchId(MATCH)
+            .pairId(2)
+            .team("RADIANT")
+            .result("EVEN")
+            .margin(0.0)
+            .build());
+
+    List<LanesSectionReader.Result> results = lanes.read(MATCH, null).results();
+
+    assertThat(results.get(0).terms())
+        .isEqualTo(new LanesSectionReader.Terms(0.1, 0.05, 0.05, 0.0, 0.0, 0.1));
+    assertThat(results.get(0).tenMinuteGold()).isEqualTo(150.0);
+    assertThat(results.get(0).tenMinuteGoldLeadPercent()).isEqualTo(12.5);
+    assertThat(results.get(0).tenMinuteResult()).isEqualTo("WON");
+    assertThat(results.get(1).terms()).isNull();
+    assertThat(results.get(1).tenMinuteResult()).isNull();
+  }
+
+  @Test
+  void lanes_playersAreOrderedByPairThenSlotWithTheirNumbers() {
+    lanePlayerRepo.save(player(5L, 2, 30));
+    lanePlayerRepo.save(player(3L, 1, 20));
+    lanePlayerRepo.save(player(1L, 1, 10));
+
+    List<LanesSectionReader.Player> players = lanes.read(MATCH, null).players();
+
+    assertThat(players).extracting("slot").containsExactly(1L, 3L, 5L);
+    assertThat(players.get(0).lastHits()).isEqualTo(10);
+    assertThat(players.get(0).creepScore()).isEqualTo(100.0);
+    assertThat(players.get(0).kills()).isEqualTo(2);
+  }
+
+  private static LanePlayerStatDomain player(long slot, int pairId, int lastHits) {
+    return LanePlayerStatDomain.builder()
+        .matchId(MATCH)
+        .playerSlot(slot)
+        .pairId(pairId)
+        .lastHits(lastHits)
+        .creepScore(lastHits * 10.0)
+        .kills(2)
+        .build();
   }
 
   @Test
