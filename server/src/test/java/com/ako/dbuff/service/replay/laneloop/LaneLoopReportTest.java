@@ -166,4 +166,62 @@ class LaneLoopReportTest {
 
     assertThat(LaneLoopReport.render(empty)).contains("no lanes stored");
   }
+
+  private static LaneResultDomain withTerms(
+      LaneResultDomain r, double sign, String tenMinute, double lead) {
+    r.setCreepTerm(0.12 * sign);
+    r.setXpTerm(0.05 * sign);
+    r.setLevelTerm(0.08 * sign);
+    r.setKillTerm(0.0);
+    r.setDenyTerm(0.03 * sign);
+    r.setTowerTerm(0.0);
+    r.setTenMinuteResult(tenMinute);
+    r.setTenMinuteGoldLeadPercent(lead);
+    return r;
+  }
+
+  private static MatchData withResults(List<LaneResultDomain> results) {
+    MatchData d = data(List.of());
+    return new MatchData(
+        d.matchId(),
+        d.match(),
+        d.modeName(),
+        d.heroNames(),
+        d.assignments(),
+        d.stats(),
+        results,
+        d.reasons(),
+        d.ultimateLevel());
+  }
+
+  @Test
+  void render_showsTheTermsAndTheTenMinuteVerdictAndCountsAgreement() {
+    String report =
+        LaneLoopReport.render(
+            withResults(
+                List.of(
+                    withTerms(result("RADIANT", "SAFE", "WON", 0.45), 1, "WON", 12.4),
+                    withTerms(result("DIRE", "OFF", "LOST", -0.45), -1, "LOST", -12.4))));
+
+    assertThat(report)
+        .contains("| who won | margin by term | at 10:00 (gold) | laning window |")
+        .contains(
+            "creep +0.12, XP +0.05, level +0.08, kills 0.00, denies +0.03, tower 0.00 |"
+                + " Radiant +12% (won) |")
+        .contains("the two verdicts agree in 1 of 1 contested lanes.");
+  }
+
+  @Test
+  void render_oldRowsShowADashAndNoGoldSeries_andDisagreementIsNotCounted() {
+    String old = LaneLoopReport.render(data(List.of()));
+    assertThat(old).contains("| - | no gold series |").contains("agree in 0 of 1 contested lanes.");
+
+    String disagree =
+        LaneLoopReport.render(
+            withResults(
+                List.of(
+                    withTerms(result("RADIANT", "SAFE", "WON", 0.45), 1, "EVEN", 3.0),
+                    withTerms(result("DIRE", "OFF", "LOST", -0.45), -1, "EVEN", -3.0))));
+    assertThat(disagree).contains("even (+3%) |").contains("agree in 0 of 1 contested lanes.");
+  }
 }
