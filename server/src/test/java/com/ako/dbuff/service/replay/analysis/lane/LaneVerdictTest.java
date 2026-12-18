@@ -113,4 +113,44 @@ class LaneVerdictTest {
 
     assertThat(verdict.decide(one, two).result()).isEqualTo(LaneResult.WON);
   }
+
+  @Test
+  void decide_keepsTheWeightedPartsAndTheirSumIsTheMargin() {
+    SideTotals radiant = side(TeamSide.RADIANT, 3000, 4000, 7, 2, 8);
+    SideTotals dire = side(TeamSide.DIRE, 2000, 3000, 6, 0, 3);
+
+    LaneVerdict.Verdict own = verdict.decide(radiant, dire);
+    LaneVerdict.Verdict other = verdict.decide(dire, radiant);
+
+    assertThat(own.terms().sum()).isCloseTo(own.margin(), within(1e-9));
+    assertThat(own.terms().creep()).isGreaterThan(0);
+    assertThat(own.terms().creep()).isCloseTo(-other.terms().creep(), within(1e-9));
+    assertThat(own.terms().kill()).isCloseTo(-other.terms().kill(), within(1e-9));
+  }
+
+  @Test
+  void decide_signsTheTowerTermByWhoseTowerFell() {
+    SideTotals radiant = side(TeamSide.RADIANT, 2000, 3000, 6, 0, 3);
+    SideTotals dire = side(TeamSide.DIRE, 2000, 3000, 6, 0, 3);
+    double bonus = new LaneProperties().getTowerBonus();
+
+    assertThat(verdict.decide(withTowers(radiant, false, true), dire).terms().tower())
+        .isCloseTo(bonus, within(1e-9));
+    assertThat(verdict.decide(withTowers(radiant, true, false), dire).terms().tower())
+        .isCloseTo(-bonus, within(1e-9));
+    assertThat(verdict.decide(withTowers(radiant, true, true), dire).terms().tower())
+        .isCloseTo(0, within(1e-9));
+  }
+
+  @Test
+  void decide_hasNoTermsForAnUncontestedLane() {
+    SideTotals radiant = side(TeamSide.RADIANT, 2000, 3000, 6, 0, 3);
+    SideTotals nobody =
+        new SideTotals(TeamSide.DIRE, 0, 0, 0, 0, 0, 0.0, 0.0, 0, 0, 0, 0, 0, 0, false, false);
+
+    LaneVerdict.Verdict decided = verdict.decide(radiant, nobody);
+
+    assertThat(decided.result()).isEqualTo(LaneResult.UNCONTESTED);
+    assertThat(decided.terms()).isNull();
+  }
 }
