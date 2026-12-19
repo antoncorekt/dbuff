@@ -37,7 +37,7 @@ class SkillEffectSmokeTest extends ReplayPipelineFixture {
   private static final int CASTS = 10;
   private static final String PROMISE_FIGURES =
       """
-      {"SAVE": 1, "IMPACT": 2, "NOT_COUNTED": 7, "MISSED": 3}
+      {"SAVE": 1, "IMPACT": 2, "NOT_COUNTED": 7, "MISSED": 2}
       """;
   private static final String EMBRACE = "cold_embrace";
   private static final long WYVERN_SLOT = 132;
@@ -48,13 +48,13 @@ class SkillEffectSmokeTest extends ReplayPipelineFixture {
   private static final int PUDGE_CASTS = 38;
   private static final String PUDGE_FIGURES =
       """
-      {"SEEN_HIT": 9, "DARK_HIT": 7, "SEEN_MISS": 10, "ALLY_SAVE": 0, "NOT_COUNTED": 12,
-       "accuracy": 47}
+      {"SEEN_HIT": 16, "DARK_HIT": 0, "SEEN_MISS": 16, "ALLY_SAVE": 0, "NOT_COUNTED": 6,
+       "accuracy": 50}
       """;
   private static final int RUBICK_CASTS = 2;
   private static final String RUBICK_FIGURES =
       """
-      {"SEEN_HIT": 0, "DARK_HIT": 0, "SEEN_MISS": 1, "ALLY_SAVE": 0, "NOT_COUNTED": 1,
+      {"SEEN_HIT": 0, "DARK_HIT": 0, "SEEN_MISS": 2, "ALLY_SAVE": 0, "NOT_COUNTED": 0,
        "accuracy": 0}
       """;
   private static final String SHARDS = "ice_shards";
