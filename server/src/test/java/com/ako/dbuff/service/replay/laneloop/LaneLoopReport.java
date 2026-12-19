@@ -80,8 +80,92 @@ final class LaneLoopReport {
     List<Integer> pairs = pairIds(d);
     String lanes = pairs.stream().map(id -> laneSummary(d, id)).collect(Collectors.joining("; "));
     long without = d.assignments().stream().filter(a -> a.getLane() == null).count();
-    return "%d lanes: %s; %d heroes had no lane; %d reasons stored."
-        .formatted(pairs.size(), lanes, without, d.reasons().size());
+    long contested = pairs.stream().filter(id -> !uncontested(sides(d, id))).count();
+    long agreeing =
+        pairs.stream().filter(id -> !uncontested(sides(d, id)) && agree(sides(d, id))).count();
+    return ("%d lanes: %s; %d heroes had no lane; %d reasons stored; the two verdicts agree in %d"
+            + " of %d contested lanes.")
+        .formatted(pairs.size(), lanes, without, d.reasons().size(), agreeing, contested);
+  }
+
+  private static boolean uncontested(List<LaneResultDomain> sides) {
+    return "UNCONTESTED".equals(sides.get(0).getResult());
+  }
+
+  private static boolean agree(List<LaneResultDomain> sides) {
+    if (sides.stream().anyMatch(r -> r.getTenMinuteResult() == null)) {
+      return false;
+    }
+    return Objects.equals(
+        winnerTeam(sides, LaneResultDomain::getResult),
+        winnerTeam(sides, LaneResultDomain::getTenMinuteResult));
+  }
+
+  private static String winnerTeam(
+      List<LaneResultDomain> sides, Function<LaneResultDomain, String> result) {
+    return sides.stream()
+        .filter(r -> "WON".equals(result.apply(r)))
+        .map(LaneResultDomain::getTeam)
+        .findFirst()
+        .orElse(null);
+  }
+
+  private static String termsText(List<LaneResultDomain> sides) {
+    LaneResultDomain side =
+        sides.stream()
+            .filter(r -> "WON".equals(r.getResult()))
+            .findFirst()
+            .orElseGet(
+                () ->
+                    sides.stream()
+                        .filter(r -> "RADIANT".equals(r.getTeam()))
+                        .findFirst()
+                        .orElse(sides.get(0)));
+    List<Double> terms =
+        List.of(
+            side.getCreepTerm() == null ? Double.NaN : side.getCreepTerm(),
+            side.getXpTerm() == null ? Double.NaN : side.getXpTerm(),
+            side.getLevelTerm() == null ? Double.NaN : side.getLevelTerm(),
+            side.getKillTerm() == null ? Double.NaN : side.getKillTerm(),
+            side.getDenyTerm() == null ? Double.NaN : side.getDenyTerm(),
+            side.getTowerTerm() == null ? Double.NaN : side.getTowerTerm());
+    if (terms.stream().anyMatch(t -> t.isNaN())) {
+      return "-";
+    }
+    String text =
+        "creep %s, XP %s, level %s, kills %s, denies %s, tower %s"
+            .formatted(
+                term(terms.get(0)),
+                term(terms.get(1)),
+                term(terms.get(2)),
+                term(terms.get(3)),
+                term(terms.get(4)),
+                term(terms.get(5)));
+    return "WON".equals(side.getResult())
+        ? text
+        : text + " (" + LoopWording.team(side.getTeam()) + ")";
+  }
+
+  private static String term(double value) {
+    return Math.abs(value) < 0.005 ? "0.00" : signed(value);
+  }
+
+  private static String tenMinuteText(List<LaneResultDomain> sides) {
+    if (sides.stream().anyMatch(r -> r.getTenMinuteResult() == null)) {
+      return "no gold series";
+    }
+    LaneResultDomain won =
+        sides.stream().filter(r -> "WON".equals(r.getTenMinuteResult())).findFirst().orElse(null);
+    if (won != null) {
+      return "%s %s%% (won)"
+          .formatted(
+              LoopWording.team(won.getTeam()),
+              String.format(Locale.ROOT, "%+.0f", won.getTenMinuteGoldLeadPercent()));
+    }
+    LaneResultDomain radiant =
+        sides.stream().filter(r -> "RADIANT".equals(r.getTeam())).findFirst().orElse(sides.get(0));
+    return "even (%s%%)"
+        .formatted(String.format(Locale.ROOT, "%+.0f", radiant.getTenMinuteGoldLeadPercent()));
   }
 
   private static String laneSummary(MatchData d, int pairId) {
@@ -161,16 +245,18 @@ final class LaneLoopReport {
             List.of(
                 "## " + LANES,
                 "",
-                "| lane | who won | laning window | creep score and denies | XP and level | key"
-                    + " facts | assistant | owner |",
-                "|---|---|---|---|---|---|---|---|"));
+                "| lane | who won | margin by term | at 10:00 (gold) | laning window | creep score"
+                    + " and denies | XP and level | key facts | assistant | owner |",
+                "|---|---|---|---|---|---|---|---|---|---|"));
     for (int id : pairIds(d)) {
       List<LaneResultDomain> sides = sides(d, id);
       out.add(
-          "| %s | %s | %s | %s | %s | %s | | |"
+          "| %s | %s | %s | %s | %s | %s | %s | %s | | |"
               .formatted(
                   ReviewLoopReport.tableCell(laneLabel(d, id)),
                   ReviewLoopReport.tableCell(verdict(sides)),
+                  ReviewLoopReport.tableCell(termsText(sides)),
+                  ReviewLoopReport.tableCell(tenMinuteText(sides)),
                   ReviewLoopReport.tableCell(windows(sides)),
                   ReviewLoopReport.tableCell(creeps(sides)),
                   ReviewLoopReport.tableCell(xpAndLevel(sides)),
