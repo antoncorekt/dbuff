@@ -40,4 +40,24 @@ class AskSystemPromptTest {
     entryKeys.forEach(key -> assertThat(prompt).contains("`" + key + "`"));
     figureKeys.forEach(key -> assertThat(prompt).containsPattern("\\b" + key + "\\b"));
   }
+
+  @Test
+  void describesTheLaneVerdictsAndTheirColumns() throws IOException {
+    String prompt =
+        new ClassPathResource("ask/system-prompt.md").getContentAsString(StandardCharsets.UTF_8);
+
+    assertThat(prompt)
+        .contains(
+            "lane_result",
+            "lane_player_stat",
+            "lane_reason",
+            "creep_term",
+            "xp_term",
+            "level_term",
+            "kill_term",
+            "deny_term",
+            "tower_term",
+            "ten_minute_result",
+            "ten_minute_gold_lead_percent");
+  }
 }

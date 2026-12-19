@@ -3,6 +3,7 @@ package com.ako.dbuff.service.replay.analysis.lane;
 import com.ako.dbuff.dao.model.BuildingKillContextDomain;
 import com.ako.dbuff.dao.model.CreepKillDomain;
 import com.ako.dbuff.dao.model.LaneAssignmentDomain;
+import com.ako.dbuff.dao.model.LaneResultDomain;
 import com.ako.dbuff.dao.model.ReplayPlayerTrackDomain;
 import com.ako.dbuff.service.replay.analysis.activity.ActivitySegment;
 import com.ako.dbuff.service.replay.analysis.creep.CreepValues;
@@ -333,5 +334,58 @@ class LaneAssemblerTest {
               assertThat(s.getLevel()).isEqualTo(5);
               assertThat(s.getUltimateSeconds()).as("level 6 came at 700, after 600").isNull();
             });
+  }
+
+  @Test
+  void assemble_storesTheTermsAndTheTenMinuteVerdictOnAContestedLane() {
+    Map<Long, List<ActivitySegment>> segments =
+        Map.of(
+            RADIANT, List.of(inLane(0, 800, Zone.Lane.MID)),
+            DIRE, List.of(inLane(0, 800, Zone.Lane.MID)));
+    LaneInputs in =
+        new LaneInputs(
+            1L,
+            Map.of(RADIANT, TeamSide.RADIANT, DIRE, TeamSide.DIRE),
+            segments,
+            List.of(),
+            List.of(),
+            Map.of(),
+            Map.of(),
+            Map.of(
+                RADIANT, LaneTestData.goldSeries(600, 12), DIRE, LaneTestData.goldSeries(500, 12)),
+            Map.of(),
+            List.of(),
+            Map.of(),
+            List.of(),
+            List.of(),
+            Map.of(),
+            Map.of(),
+            Map.of());
+
+    LaneRows rows = new LaneAssembler(new LaneProperties(), values, List.of()).assemble(in, 4);
+
+    LaneResultDomain radiant =
+        rows.results().stream()
+            .filter(r -> "RADIANT".equals(r.getTeam()))
+            .findFirst()
+            .orElseThrow();
+    LaneResultDomain dire =
+        rows.results().stream().filter(r -> "DIRE".equals(r.getTeam())).findFirst().orElseThrow();
+    assertThat(radiant.getCreepTerm()).isNotNull();
+    assertThat(
+            radiant.getCreepTerm()
+                + radiant.getXpTerm()
+                + radiant.getLevelTerm()
+                + radiant.getKillTerm()
+                + radiant.getDenyTerm()
+                + radiant.getTowerTerm())
+        .isCloseTo(radiant.getMargin(), org.assertj.core.api.Assertions.within(1e-9));
+    assertThat(radiant.getTenMinuteResult()).isEqualTo("WON");
+    assertThat(dire.getTenMinuteResult()).isEqualTo("LOST");
+    assertThat(radiant.getTenMinuteGold()).isEqualTo(6000.0);
+    assertThat(radiant.getTenMinuteGoldLeadPercent())
+        .isCloseTo(20, org.assertj.core.api.Assertions.within(1e-9));
+    assertThat(dire.getTenMinuteGoldLeadPercent())
+        .isCloseTo(-20, org.assertj.core.api.Assertions.within(1e-9));
   }
 }

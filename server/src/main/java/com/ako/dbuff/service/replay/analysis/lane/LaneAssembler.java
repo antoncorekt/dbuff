@@ -38,6 +38,7 @@ final class LaneAssembler {
   private final LaningWindows windows;
   private final CreepTally tally;
   private final LaneVerdict verdict;
+  private final TenMinuteGold tenMinuteGold;
   private final List<LaneReasonContributor> contributors;
 
   LaneAssembler(
@@ -48,6 +49,7 @@ final class LaneAssembler {
     this.windows = new LaningWindows(properties);
     this.tally = new CreepTally(values, properties);
     this.verdict = new LaneVerdict(properties);
+    this.tenMinuteGold = new TenMinuteGold(properties);
     this.contributors = contributors;
   }
 
@@ -101,7 +103,7 @@ final class LaneAssembler {
         SideTotals own = totals(pair, team, stats, tower);
         SideTotals enemy = totals(pair, LanePair.other(team), stats, tower);
         LaneVerdict.Verdict decided = verdict.decide(own, enemy);
-        results.add(resultRow(in.matchId(), pair, team, own, enemy, decided, version));
+        results.add(resultRow(in.matchId(), in.gold(), pair, team, own, enemy, decided, version));
         playerStats.addAll(playerRows(in.matchId(), pair, side, own, stats, version));
         reasons.addAll(
             reasonRows(
@@ -373,6 +375,7 @@ final class LaneAssembler {
 
   private LaneResultDomain resultRow(
       long matchId,
+      Map<Long, MinuteSeries> gold,
       LanePair pair,
       TeamSide team,
       SideTotals own,
@@ -381,6 +384,11 @@ final class LaneAssembler {
       int version) {
     List<LaneHero> side = pair.side(team);
     LaneHero last = lastToLeave(side);
+    LaneVerdict.Terms terms = decided.terms();
+    TenMinuteGold.Reading tenMinute =
+        decided.result() == LaneResult.UNCONTESTED
+            ? null
+            : tenMinuteGold.decide(gold, side, pair.side(LanePair.other(team)));
     return LaneResultDomain.builder()
         .matchId(matchId)
         .pairId(pair.id())
@@ -410,6 +418,15 @@ final class LaneAssembler {
         .enemyTowerFell(own.enemyTowerFell())
         .result(decided.result().name())
         .margin(decided.margin())
+        .creepTerm(terms == null ? null : terms.creep())
+        .xpTerm(terms == null ? null : terms.xp())
+        .levelTerm(terms == null ? null : terms.level())
+        .killTerm(terms == null ? null : terms.kill())
+        .denyTerm(terms == null ? null : terms.deny())
+        .towerTerm(terms == null ? null : terms.tower())
+        .tenMinuteGold(tenMinute == null ? null : tenMinute.average())
+        .tenMinuteGoldLeadPercent(tenMinute == null ? null : tenMinute.leadPercent())
+        .tenMinuteResult(tenMinute == null ? null : tenMinute.result().name())
         .analysisVersion(version)
         .build();
   }
