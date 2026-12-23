@@ -21,14 +21,19 @@ load_local() {
 }
 
 load_prod() {
-  local file="$1" name account bucket
+  local file="$1" name account bucket backup_out
   if [ "${AWS_PROFILE:-}" != "dbuff" ]; then
     echo "error: set AWS_PROFILE=dbuff" >&2
     exit 1
   fi
   export AWS_REGION="${AWS_REGION:-eu-north-1}"
 
-  "$ROOT/infrastructure/cloudformation/deploy.sh" backup-now
+  backup_out="$("$ROOT/infrastructure/cloudformation/deploy.sh" backup-now)"
+  echo "$backup_out"
+  if ! grep -q '^Success' <<< "$backup_out"; then
+    echo "error: backup did not report Success, nothing was loaded" >&2
+    exit 1
+  fi
 
   REGION="$AWS_REGION"
   STACK_NAME="${STACK_NAME:-dbuff}"
@@ -43,6 +48,7 @@ load_prod() {
   bucket="dbuff-deploy-${account}"
   name="windrun-$(date +%Y%m%d-%H%M%S).sql"
 
+  trap 'aws s3 rm "s3://${bucket}/windrun/${name}" --region "$REGION" >/dev/null 2>&1 || true' EXIT
   log "uploading $name"
   aws s3 cp "$file" "s3://${bucket}/windrun/${name}" --region "$REGION"
 
