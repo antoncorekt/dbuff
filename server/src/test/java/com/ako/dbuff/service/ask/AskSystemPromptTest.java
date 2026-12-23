@@ -60,4 +60,20 @@ class AskSystemPromptTest {
             "ten_minute_result",
             "ten_minute_gold_lead_percent");
   }
+
+  @Test
+  void describesTheGlobalFigures() throws IOException {
+    String prompt =
+        new ClassPathResource("ask/system-prompt.md").getContentAsString(StandardCharsets.UTF_8);
+
+    assertThat(prompt)
+        .contains(
+            "global_skill_stats",
+            "windrun_stat",
+            "windrun_snapshot",
+            "`HERO`",
+            "`SKILL`",
+            "`HERO_SKILL`",
+            "`SKILL_PAIR`");
+  }
 }

@@ -2,20 +2,15 @@ package com.ako.dbuff.service.ask.tool;
 
 import com.ako.dbuff.dao.model.SkillPickStatDomain;
 import com.ako.dbuff.service.ask.AskContext;
-import com.ako.dbuff.service.constant.ConstantNameResolver;
 import com.ako.dbuff.service.constant.ConstantsManagers;
-import com.ako.dbuff.service.constant.NameResolution;
 import com.ako.dbuff.service.constant.data.AbilityIdsConstant;
 import com.ako.dbuff.service.constant.data.HeroConstant;
 import com.ako.dbuff.service.replay.analysis.skillstat.SkillAnswer;
 import com.ako.dbuff.service.replay.analysis.skillstat.SkillLookup;
 import com.fasterxml.jackson.databind.JsonNode;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Set;
-import java.util.function.Function;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -24,9 +19,8 @@ import org.springframework.stereotype.Component;
 public class SkillLookupTool implements AskTool {
 
   private final SkillLookup lookup;
-  private final ConstantNameResolver names;
+  private final AskConstantNames names;
   private final ConstantsManagers constants;
-  private final AskToolArgs args;
 
   /** One line of a skill answer: the subject or one of its details. */
   public record SkillRow(String name, long games, long wins, double winRate) {}
@@ -41,7 +35,8 @@ public class SkillLookupTool implements AskTool {
 
   @Override
   public String description() {
-    return "Ability Draft skill statistics from all stored games. mode hero: a hero and, for the"
+    return "Ability Draft skill statistics from the games stored here, not worldwide (for worldwide"
+        + " figures use global_skill_stats). mode hero: a hero and, for the"
         + " given skills, how they did on it. mode skill: one skill and the hero it did best on."
         + " mode pair: two skills together. Names are display or internal names.";
   }
@@ -86,55 +81,19 @@ public class SkillLookupTool implements AskTool {
   }
 
   private SkillRows hero(JsonNode input) {
-    long heroId = single(input, "hero", names::resolveHeroes, names::suggestHero);
-    List<Long> skills =
-        ids(args.stringSet(input, "skills"), names::resolveAbilities, names::suggestAbility);
-    return rows(lookup.hero(heroId, skills));
+    return rows(lookup.hero(names.hero(input, "hero"), names.abilities(input, "skills")));
   }
 
   private SkillRows skill(JsonNode input) {
-    return rows(
-        lookup.skill(single(input, "skill", names::resolveAbilities, names::suggestAbility)));
+    return rows(lookup.skill(names.ability(input, "skill")));
   }
 
   private SkillRows pair(JsonNode input) {
-    List<Long> skills =
-        ids(args.stringSet(input, "skills"), names::resolveAbilities, names::suggestAbility);
+    List<Long> skills = names.abilities(input, "skills");
     if (skills.size() != 2) {
       throw new AskToolException("mode pair needs exactly two different skills in skills");
     }
     return rows(lookup.pair(skills.get(0), skills.get(1)));
-  }
-
-  private long single(
-      JsonNode input,
-      String field,
-      Function<Set<String>, NameResolution> resolve,
-      Function<String, java.util.Optional<String>> suggest) {
-    Set<String> given = args.stringSet(input, field);
-    if (given.size() != 1) {
-      throw new AskToolException(field + " is required: exactly one name");
-    }
-    return ids(given, resolve, suggest).get(0);
-  }
-
-  private List<Long> ids(
-      Set<String> given,
-      Function<Set<String>, NameResolution> resolve,
-      Function<String, java.util.Optional<String>> suggest) {
-    NameResolution resolution = resolve.apply(given);
-    if (resolution.hasUnresolved()) {
-      List<String> messages = new ArrayList<>();
-      for (String unknown : resolution.unresolvedNames()) {
-        messages.add(
-            suggest
-                .apply(unknown)
-                .map(s -> unknown + " (did you mean " + s + "?)")
-                .orElse(unknown));
-      }
-      throw new AskToolException("Unknown name: " + String.join(", ", messages));
-    }
-    return new ArrayList<>(resolution.resolvedIds());
   }
 
   private SkillRows rows(SkillAnswer answer) {
