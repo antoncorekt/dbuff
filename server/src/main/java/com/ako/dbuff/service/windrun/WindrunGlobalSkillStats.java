@@ -14,7 +14,7 @@ import org.springframework.stereotype.Service;
 
 @Service
 @RequiredArgsConstructor
-public class WindrunGlobalSkillStats implements GlobalSkillStats {
+public class WindrunGlobalSkillStats implements GlobalSkillStats, GlobalSkillCatalog {
   private final WindrunSnapshotRepository snapshots;
   private final WindrunStatRepository stats;
 
@@ -58,6 +58,11 @@ public class WindrunGlobalSkillStats implements GlobalSkillStats {
         .limit(Math.max(0, limit))
         .map(WindrunGlobalSkillStats::toStat)
         .toList();
+  }
+
+  @Override
+  public List<GlobalSkillStat> all(SkillStatKind kind) {
+    return stats.findByKind(kind).stream().map(WindrunGlobalSkillStats::toStat).toList();
   }
 
   private static long partnerOf(WindrunStatDomain pair, long skillId) {

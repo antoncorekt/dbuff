@@ -15,6 +15,8 @@ public interface WindrunStatRepository extends Repository<WindrunStatDomain, Lon
   Optional<WindrunStatDomain> findByKindAndFirstIdAndSecondIdIsNull(
       SkillStatKind kind, Long firstId);
 
+  List<WindrunStatDomain> findByKind(SkillStatKind kind);
+
   @Query(
       "select s from WindrunStatDomain s where s.kind = :kind"
           + " and (s.firstId = :skillId or s.secondId = :skillId)")
