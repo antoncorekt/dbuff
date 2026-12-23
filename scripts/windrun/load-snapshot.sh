@@ -21,7 +21,7 @@ load_local() {
 }
 
 load_prod() {
-  local file="$1" name account bucket backup_out
+  local file="$1" name account backup_out
   if [ "${AWS_PROFILE:-}" != "dbuff" ]; then
     echo "error: set AWS_PROFILE=dbuff" >&2
     exit 1
@@ -45,16 +45,17 @@ load_prod() {
   source "$ROOT/scripts/lib/ssm.sh"
 
   account="$(aws sts get-caller-identity --query Account --output text)"
-  bucket="dbuff-deploy-${account}"
   name="windrun-$(date +%Y%m%d-%H%M%S).sql"
+  # Global: the EXIT trap runs after this function has returned, when its locals are gone.
+  UPLOAD="s3://dbuff-deploy-${account}/windrun/${name}"
 
-  trap 'aws s3 rm "s3://${bucket}/windrun/${name}" --region "$REGION" >/dev/null 2>&1 || true' EXIT
+  trap 'aws s3 rm "$UPLOAD" --region "$REGION" >/dev/null 2>&1 || true' EXIT
   log "uploading $name"
-  aws s3 cp "$file" "s3://${bucket}/windrun/${name}" --region "$REGION"
+  aws s3 cp "$file" "$UPLOAD" --region "$REGION"
 
   run_ssm "windrun snapshot load" "set -e
 trap 'rm -f /tmp/${name}' EXIT
-aws s3 cp s3://${bucket}/windrun/${name} /tmp/${name} --region ${REGION}
+aws s3 cp ${UPLOAD} /tmp/${name} --region ${REGION}
 sudo -u postgres psql -d dbuff -v ON_ERROR_STOP=1 -1 -f /tmp/${name}
 sudo -u postgres psql -d dbuff -c '${SNAPSHOT_QUERY}'"
 }
