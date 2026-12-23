@@ -1,0 +1,102 @@
+{
+"data": {
+"patches": {
+"overall": [
+"7.42"
+]
+},
+"abilityPairs": [
+{
+"abilityIdOne": -35,
+"abilityIdTwo": 5001,
+"numPicks": 200,
+"winrate": 0.6
+},
+{
+"abilityIdOne": -35,
+"abilityIdTwo": -2,
+"numPicks": 300,
+"winrate": 0.5
+},
+{
+"abilityIdOne": 5001,
+"abilityIdTwo": 5002,
+"numPicks": 99,
+"wins": 90,
+"winrate": 0.9
+},
+{
+"abilityIdOne": 5003,
+"abilityIdTwo": 5001,
+"numPicks": 1000,
+"winrate": 58.0
+},
+{
+"abilityIdOne": 5005,
+"abilityIdTwo": 5001,
+"numPicks": 400,
+"wins": 240
+},
+{
+"abilityIdOne": 5004,
+"abilityIdTwo": 5001,
+"numPicks": 400,
+"wins": 240
+},
+{
+"abilityIdOne": 5001,
+"abilityIdTwo": 5006,
+"numPicks": 300,
+"wins": 210
+},
+{
+"abilityIdOne": 5001,
+"abilityIdTwo": 5007,
+"numPicks": 300,
+"wins": 200
+},
+{
+"abilityIdOne": 5001,
+"abilityIdTwo": 5008,
+"numPicks": 300,
+"wins": 190
+},
+{
+"abilityIdOne": 5001,
+"abilityIdTwo": 5009,
+"numPicks": 300,
+"wins": 180
+},
+{
+"abilityIdOne": 5001,
+"abilityIdTwo": 5010,
+"numPicks": 300,
+"wins": 170
+},
+{
+"abilityIdOne": 5001,
+"abilityIdTwo": 5011,
+"numPicks": 300,
+"wins": 160
+},
+{
+"abilityIdOne": 5001,
+"abilityIdTwo": 5012,
+"numPicks": 300,
+"wins": 150
+},
+{
+"abilityIdOne": 5001,
+"abilityIdTwo": 5013,
+"numPicks": 300,
+"wins": 140
+},
+{
+"abilityIdOne": 5012,
+"abilityIdTwo": 5013,
+"numPicks": 300,
+"wins": 100
+}
+]
+}
+}
