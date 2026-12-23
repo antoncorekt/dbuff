@@ -13,11 +13,15 @@ import com.ako.dbuff.service.replay.analysis.skillstat.SkillLookup;
 import com.ako.dbuff.service.replay.analysis.skillstat.SkillStatNames;
 import com.ako.dbuff.service.replay.analysis.skillstat.SkillStatProperties;
 import com.ako.dbuff.service.replay.analysis.skillstat.SkillStatWording;
+import com.ako.dbuff.service.windrun.GlobalSkillStats;
+import com.ako.dbuff.service.windrun.GlobalSnapshot;
+import com.ako.dbuff.service.windrun.WindrunWording;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -54,6 +58,8 @@ public class SkillsCommand implements DbuffCommand {
   private final SkillStatNames names;
   private final SkillStatProperties properties;
   private final WindrunLinks windrun;
+  private final GlobalSkillStats globalStats;
+  private final WindrunWording windrunWording;
 
   @Override
   public String getName() {
@@ -182,7 +188,12 @@ public class SkillsCommand implements DbuffCommand {
     long heroId = heroes.get(0);
     String heroName = names.hero(heroId);
     AsyncReply reply = acknowledge(context, heroName);
-    work(reply, heroName, () -> heroLines(heroId, heroName), windrun.hero(heroId));
+    work(
+        reply,
+        heroName,
+        () -> heroLines(heroId, heroName),
+        snapshot -> windrunWording.hero(snapshot, heroId, globalStats.hero(heroId)),
+        windrun.hero(heroId));
   }
 
   private Optional<Long> pick(CommandContext context, String typed) {
@@ -215,7 +226,18 @@ public class SkillsCommand implements DbuffCommand {
     if (withInput == null) {
       String title = names.skill(first.get());
       AsyncReply reply = acknowledge(context, title);
-      work(reply, title, () -> skillLines(first.get()), windrun.skill(first.get()));
+      long skillId = first.get();
+      work(
+          reply,
+          title,
+          () -> skillLines(skillId),
+          snapshot ->
+              windrunWording.skill(
+                  snapshot,
+                  skillId,
+                  globalStats.skill(skillId),
+                  globalStats.bestPartners(skillId, windrunWording.partnersShown())),
+          windrun.skill(skillId));
       return;
     }
     Optional<Long> second = pick(context, withInput);
@@ -232,6 +254,9 @@ public class SkillsCommand implements DbuffCommand {
         reply,
         title,
         () -> pairLines(first.get(), second.get()),
+        snapshot ->
+            windrunWording.pair(
+                snapshot, first.get(), second.get(), globalStats.pair(first.get(), second.get())),
         windrun.pairsOf(first.get(), names.skill(first.get())));
   }
 
@@ -284,16 +309,33 @@ public class SkillsCommand implements DbuffCommand {
     return String.join("\n", rows.stream().map(this::describe).toList());
   }
 
-  /** Posts the answer with the windrun.io link as its last line. */
+  /**
+   * Posts our lines, then the global figures of the stored dump when there is one, then the
+   * windrun.io link as the last line.
+   */
   private void work(
-      AsyncReply reply, String title, Supplier<List<String>> lines, String windrunLink) {
+      AsyncReply reply,
+      String title,
+      Supplier<List<String>> lines,
+      Function<GlobalSnapshot, List<String>> globalLines,
+      String windrunLink) {
     try {
       List<String> all = new ArrayList<>(lines.get());
+      all.addAll(global(title, globalLines));
       all.add(windrunLink);
       reply.post(String.join("\n", all));
     } catch (RuntimeException e) {
       log.warn("Skill statistics for {} failed", title, e);
       reply.fail("⚠️ Could not fetch statistics for " + title + ". Try again later.");
+    }
+  }
+
+  private List<String> global(String title, Function<GlobalSnapshot, List<String>> lines) {
+    try {
+      return globalStats.snapshot().map(lines).orElse(List.of());
+    } catch (RuntimeException e) {
+      log.warn("Global skill figures for {} left out", title, e);
+      return List.of();
     }
   }
 

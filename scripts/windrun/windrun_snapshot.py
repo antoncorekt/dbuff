@@ -130,6 +130,8 @@ def select_pairs(found, top):
     for pair in found.values():
         by_member.setdefault(pair[5], []).append(pair)
         by_member.setdefault(pair[6], []).append(pair)
+    if top == 0:
+        return sorted(found.values(), key=lambda p: (p[0], p[1], p[2]))
     kept = {}
     for member, pairs in by_member.items():
         partner = (lambda p, m=member: p[6] if p[5] == m else p[5])
@@ -191,8 +193,8 @@ def parse_args(argv):
     parser.add_argument("abilities")
     parser.add_argument("pairs")
     parser.add_argument("--date", required=True, help="YYYY-MM-DD of the dump")
-    parser.add_argument("--top", type=int, default=10)
-    parser.add_argument("--min-games", type=int, default=100)
+    parser.add_argument("--top", type=int, default=0, help="partners kept per skill; 0 keeps every pair")
+    parser.add_argument("--min-games", type=int, default=1)
     parser.add_argument("--out", required=True)
     return parser.parse_args(argv)
 
@@ -200,8 +202,8 @@ def parse_args(argv):
 def main(argv=None):
     args = parse_args(sys.argv[1:] if argv is None else argv)
     try:
-        if args.top < 1 or args.min_games < 1:
-            raise DumpError("--top and --min-games must be at least 1")
+        if args.top < 0 or args.min_games < 1:
+            raise DumpError("--top must be 0 or more and --min-games at least 1")
         sql, summary = convert(args.abilities, args.pairs, args.date, args.top, args.min_games)
         tmp = args.out + ".tmp"
         with open(tmp, "w", encoding="utf-8") as f:
