@@ -17,7 +17,8 @@ import org.springframework.stereotype.Repository;
  * Games and wins of every player in the Ability Draft games of a window, per hero, skill, hero with
  * a skill and pair of skills. Each question is one aggregate that returns counts, never rows. The
  * existing ranking queries answer for one player and collect match ids first, so they do not fit a
- * question over all players.
+ * question over all players. {@link #heldSkills} and {@link #heldPairs} answer for given players
+ * only: every skill or pair they held, a game of two of them counted once for each.
  */
 @Repository
 public class SkillCountRepository {
@@ -140,6 +141,60 @@ public class SkillCountRepository {
             window);
     query.setParameter("skills", skillIds);
     for (Object row : query.getResultList()) {
+      Object[] cols = (Object[]) row;
+      result.put(
+          SkillPair.of(((Number) cols[0]).longValue(), ((Number) cols[1]).longValue()),
+          counts(cols[2], cols[3]));
+    }
+    return result;
+  }
+
+  public Map<Long, SkillCounts> heldSkills(Collection<Long> playerIds, SkillWindow window) {
+    Map<Long, SkillCounts> result = new HashMap<>();
+    if (playerIds.isEmpty()) {
+      return result;
+    }
+    Query query =
+        bound(
+            entityManager.createNativeQuery(
+                "select a.ability_id, count(*), coalesce("
+                    + WON
+                    + ", 0) from ability_domain a"
+                    + PLAYER_GAME_JOIN
+                    + " and p.player_id in (:players) and "
+                    + REAL_SKILL
+                    + " group by a.ability_id"),
+            window);
+    query.setParameter("players", playerIds);
+    for (Object row : (List<?>) query.getResultList()) {
+      Object[] cols = (Object[]) row;
+      result.put(((Number) cols[0]).longValue(), counts(cols[1], cols[2]));
+    }
+    return result;
+  }
+
+  public Map<SkillPair, SkillCounts> heldPairs(Collection<Long> playerIds, SkillWindow window) {
+    Map<SkillPair, SkillCounts> result = new HashMap<>();
+    if (playerIds.isEmpty()) {
+      return result;
+    }
+    Query query =
+        bound(
+            entityManager.createNativeQuery(
+                "select a.ability_id, b.ability_id, count(*), coalesce("
+                    + WON
+                    + ", 0) from ability_domain a"
+                    + " join ability_domain b on b.match_id = a.match_id"
+                    + " and b.player_slot = a.player_slot and b.ability_id > a.ability_id"
+                    + PLAYER_GAME_JOIN
+                    + " and p.player_id in (:players) and "
+                    + REAL_SKILL
+                    + " and "
+                    + REAL_SKILL.replace("a.", "b.")
+                    + " group by a.ability_id, b.ability_id"),
+            window);
+    query.setParameter("players", playerIds);
+    for (Object row : (List<?>) query.getResultList()) {
       Object[] cols = (Object[]) row;
       result.put(
           SkillPair.of(((Number) cols[0]).longValue(), ((Number) cols[1]).longValue()),

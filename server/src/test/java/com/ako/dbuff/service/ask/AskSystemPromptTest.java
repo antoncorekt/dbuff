@@ -76,4 +76,12 @@ class AskSystemPromptTest {
             "`HERO_SKILL`",
             "`SKILL_PAIR`");
   }
+
+  @Test
+  void describesTheGroupComparison() throws IOException {
+    String prompt =
+        new ClassPathResource("ask/system-prompt.md").getContentAsString(StandardCharsets.UTF_8);
+
+    assertThat(prompt).contains("group_vs_global_skills", "`ABOVE`", "`BELOW`", "`NOT_CLEAR`");
+  }
 }

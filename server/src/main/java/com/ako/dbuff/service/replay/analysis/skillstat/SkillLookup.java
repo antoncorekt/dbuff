@@ -3,8 +3,6 @@ package com.ako.dbuff.service.replay.analysis.skillstat;
 import com.ako.dbuff.dao.model.SkillPickStatDomain;
 import com.ako.dbuff.dao.repo.SkillCountRepository;
 import java.time.Clock;
-import java.time.Instant;
-import java.time.ZoneOffset;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
@@ -20,7 +18,6 @@ import org.springframework.stereotype.Component;
  */
 @Component
 public class SkillLookup {
-  private static final long NO_EXCLUDED_MATCH = -1;
   private static final Comparator<SkillPickStatDomain> RELIABILITY =
       Comparator.comparingDouble(
           row -> SkillStatMath.wilsonLowerBound(row.getWins(), row.getGames()));
@@ -107,10 +104,7 @@ public class SkillLookup {
   }
 
   private SkillWindow window() {
-    Instant now = clock.instant();
-    long from =
-        now.atZone(ZoneOffset.UTC).minusMonths(properties.getWindowMonths()).toEpochSecond();
-    return new SkillWindow(from, now.getEpochSecond() + 1, NO_EXCLUDED_MATCH);
+    return SkillWindow.lastMonths(clock.instant(), properties.getWindowMonths());
   }
 
   private SkillPickStatDomain template() {

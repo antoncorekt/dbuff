@@ -108,4 +108,17 @@ class WindrunGlobalSkillStatsTest {
         .wins(wins)
         .build();
   }
+
+  @Test
+  void allReturnsEveryRowOfTheKind() {
+    when(stats.findByKind(SkillStatKind.SKILL_PAIR))
+        .thenReturn(
+            List.of(
+                stat(SkillStatKind.SKILL_PAIR, 3, 7L, 100, 55),
+                stat(SkillStatKind.SKILL_PAIR, 4, 9L, 80, 30)));
+
+    assertThat(reader.all(SkillStatKind.SKILL_PAIR))
+        .containsExactly(new GlobalSkillStat(3, 7L, 100, 55), new GlobalSkillStat(4, 9L, 80, 30));
+    assertThat(reader.all(SkillStatKind.SKILL)).isEmpty();
+  }
 }

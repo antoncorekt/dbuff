@@ -57,6 +57,10 @@ class SkillCountRepositoryPostgresTest {
   private static final long A = 9101;
   private static final long B = 9102;
   private static final long C = 9103;
+  private static final long D = 9104;
+  private static final long E = 9105;
+  private static final long PLAYER_ONE = 9301;
+  private static final long PLAYER_TWO = 9302;
   private static final long ANALYSED_MATCH = BASE + 7;
   private static final SkillWindow WINDOW = new SkillWindow(NOW - 365 * DAY, NOW, ANALYSED_MATCH);
 
@@ -90,10 +94,14 @@ class SkillCountRepositoryPostgresTest {
   }
 
   private void player(int n, long slot, long hero, long win, long... skills) {
+    playerOf(n, slot, -1L, hero, win, skills);
+  }
+
+  private void playerOf(int n, long slot, long playerId, long hero, long win, long... skills) {
     PlayerMatchStatisticDomain stat = new PlayerMatchStatisticDomain();
     stat.setMatchId(BASE + n);
     stat.setPlayerSlot(slot);
-    stat.setPlayerId(-1L);
+    stat.setPlayerId(playerId);
     stat.setHeroId(hero);
     stat.setWin(win);
     em.persist(stat);
@@ -103,9 +111,22 @@ class SkillCountRepositoryPostgresTest {
               .matchId(BASE + n)
               .playerSlot(slot)
               .abilityId(skill)
-              .playerId(-1L)
+              .playerId(playerId)
               .build());
     }
+  }
+
+  private void heldHistory() {
+    match(11, ABILITY_DRAFT, NOW - 5 * DAY);
+    playerOf(11, 0, PLAYER_ONE, HERO, 1, D, E);
+    playerOf(11, 128, PLAYER_TWO, OTHER_HERO, 0, D, E);
+    match(12, ABILITY_DRAFT, NOW - 6 * DAY);
+    playerOf(12, 0, PLAYER_ONE, HERO, 0, D);
+    match(13, ALL_PICK, NOW - 5 * DAY);
+    playerOf(13, 0, PLAYER_ONE, HERO, 1, D, E);
+    match(14, ABILITY_DRAFT, NOW - 400 * DAY);
+    playerOf(14, 0, PLAYER_ONE, HERO, 1, D, E);
+    em.flush();
   }
 
   @Test
@@ -150,6 +171,37 @@ class SkillCountRepositoryPostgresTest {
             Map.of(
                 SkillPair.of(A, B), new SkillCounts(2, 1),
                 SkillPair.of(A, C), new SkillCounts(1, 1)));
+  }
+
+  @Test
+  void heldSkillsAndPairsOfOnePlayerLeaveOutTheOtherPlayerOfTheSameMatch() {
+    heldHistory();
+
+    assertThat(counts.heldSkills(List.of(PLAYER_ONE), WINDOW))
+        .isEqualTo(Map.of(D, new SkillCounts(2, 1), E, new SkillCounts(1, 1)));
+    assertThat(counts.heldPairs(List.of(PLAYER_ONE), WINDOW))
+        .isEqualTo(Map.of(SkillPair.of(D, E), new SkillCounts(1, 1)));
+    assertThat(counts.heldSkills(List.of(PLAYER_TWO), WINDOW))
+        .isEqualTo(Map.of(D, new SkillCounts(1, 0), E, new SkillCounts(1, 0)));
+  }
+
+  @Test
+  void heldSkillsAndPairsOfTwoPlayersCountAGameOncePerPlayer() {
+    heldHistory();
+
+    assertThat(counts.heldSkills(List.of(PLAYER_ONE, PLAYER_TWO), WINDOW))
+        .isEqualTo(Map.of(D, new SkillCounts(3, 1), E, new SkillCounts(2, 1)));
+    assertThat(counts.heldPairs(List.of(PLAYER_ONE, PLAYER_TWO), WINDOW))
+        .isEqualTo(Map.of(SkillPair.of(D, E), new SkillCounts(2, 1)));
+  }
+
+  @Test
+  void noPlayersGiveNothing() {
+    heldHistory();
+
+    assertThat(counts.heldSkills(List.of(), WINDOW)).isEmpty();
+    assertThat(counts.heldPairs(List.of(), WINDOW)).isEmpty();
+    assertThat(counts.heldSkills(List.of(1L), WINDOW)).isEmpty();
   }
 
   @Test
