@@ -12,6 +12,12 @@ import com.ako.dbuff.service.replay.analysis.skillstat.SkillStatKind;
 import com.ako.dbuff.service.replay.analysis.skillstat.SkillStatNames;
 import com.ako.dbuff.service.replay.analysis.skillstat.SkillStatProperties;
 import com.ako.dbuff.service.replay.analysis.skillstat.SkillStatWording;
+import com.ako.dbuff.service.windrun.GlobalSkillStat;
+import com.ako.dbuff.service.windrun.GlobalSkillStats;
+import com.ako.dbuff.service.windrun.GlobalSnapshot;
+import com.ako.dbuff.service.windrun.WindrunProperties;
+import com.ako.dbuff.service.windrun.WindrunWording;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -26,6 +32,7 @@ class SkillsCommandTest {
   private ConstantNameResolver heroResolver;
   private SkillNameIndex index;
   private SkillLookup lookup;
+  private GlobalSkillStats globalStats;
   private SkillsCommand command;
 
   @BeforeEach
@@ -33,6 +40,7 @@ class SkillsCommandTest {
     heroResolver = Mockito.mock(ConstantNameResolver.class);
     index = Mockito.mock(SkillNameIndex.class);
     lookup = Mockito.mock(SkillLookup.class);
+    globalStats = Mockito.mock(GlobalSkillStats.class);
     SkillStatNames names =
         new SkillStatNames() {
           @Override
@@ -53,7 +61,9 @@ class SkillsCommandTest {
             new SkillStatWording(names),
             names,
             new SkillStatProperties(),
-            new WindrunLinks());
+            new WindrunLinks(),
+            globalStats,
+            new WindrunWording(new WindrunProperties(), names));
     Mockito.when(index.heroes("Axe")).thenReturn(List.of(2L));
     Mockito.when(index.heroes("Axx")).thenReturn(List.of());
     Mockito.when(index.heroes("Twin")).thenReturn(List.of(2L, 5L));
@@ -340,6 +350,105 @@ class SkillsCommandTest {
             "Storm Bolt with Thunder Clap: 57% in 14 games, 5 points above what each gives"
                 + " alone\nAll Ability Draft games:"
                 + " [Storm Bolt pairs on windrun.io](<https://windrun.io/abilities/1>)");
+  }
+
+  private void dump(int topPairsPerSkill) {
+    Mockito.when(globalStats.snapshot())
+        .thenReturn(
+            Optional.of(new GlobalSnapshot("7.40", LocalDate.of(2026, 12, 12), topPairsPerSkill)));
+  }
+
+  @Test
+  void aStoredDumpAddsItsFiguresForAHeroBeforeTheLink() {
+    Mockito.when(index.skillsOfHero(2L)).thenReturn(List.of());
+    Mockito.when(lookup.hero(2L, List.of()))
+        .thenReturn(new SkillAnswer(row(SkillStatKind.HERO, 2, null, 0, 0), List.of()));
+    dump(0);
+    Mockito.when(globalStats.hero(2L))
+        .thenReturn(Optional.of(new GlobalSkillStat(2, null, 41200, 21424)));
+    FakeCommandContext context = context("hero", "Axe");
+
+    command.execute(null, context);
+
+    assertThat(context.getPosts().get(0))
+        .endsWith(
+            """
+            All Ability Draft (windrun.io, patch 7.40, dump of 12 Dec 2026):
+              Axe: 52% in 41,200 games
+            All Ability Draft games: [windrun.io](<https://windrun.io/heroes/2>)\
+            """);
+  }
+
+  @Test
+  void aStoredDumpAddsItsFiguresAndBestPartnersForASkill() {
+    Mockito.when(lookup.skill(1L))
+        .thenReturn(new SkillAnswer(row(SkillStatKind.SKILL, 1, null, 0, 0), List.of()));
+    dump(0);
+    Mockito.when(globalStats.skill(1L))
+        .thenReturn(Optional.of(new GlobalSkillStat(1, null, 41200, 22660)));
+    Mockito.when(globalStats.bestPartners(1L, 3))
+        .thenReturn(List.of(new GlobalSkillStat(1, 3L, 3100, 1891)));
+    FakeCommandContext context = context("skill", "Storm Bolt");
+
+    command.execute(null, context);
+
+    assertThat(context.getPosts().get(0))
+        .endsWith(
+            """
+            All Ability Draft (windrun.io, patch 7.40, dump of 12 Dec 2026):
+              Storm Bolt: 55% in 41,200 games
+              Best partners: Thunder Clap 61% in 3,100
+            All Ability Draft games: [windrun.io](<https://windrun.io/abilities/1>)\
+            """);
+  }
+
+  @Test
+  void aStoredPairShowsItsFigure() {
+    Mockito.when(lookup.pair(1L, 3L))
+        .thenReturn(new SkillAnswer(row(SkillStatKind.SKILL_PAIR, 1, 3L, 0, 0), List.of()));
+    dump(0);
+    Mockito.when(globalStats.pair(1L, 3L))
+        .thenReturn(Optional.of(new GlobalSkillStat(1, 3L, 3100, 1891)));
+    FakeCommandContext context = context("skill", "Storm Bolt", "with", "Thunder Clap");
+
+    command.execute(null, context);
+
+    assertThat(context.getPosts().get(0))
+        .contains("  Storm Bolt with Thunder Clap: 61% in 3,100 games\nAll Ability Draft games:");
+  }
+
+  @Test
+  void aPairNotKeptIsNotCalledWeak() {
+    Mockito.when(lookup.pair(1L, 3L))
+        .thenReturn(new SkillAnswer(row(SkillStatKind.SKILL_PAIR, 1, 3L, 0, 0), List.of()));
+    dump(5);
+    FakeCommandContext context = context("skill", "Storm Bolt", "with", "Thunder Clap");
+
+    command.execute(null, context);
+
+    assertThat(context.getPosts().get(0))
+        .contains(
+            "  Storm Bolt with Thunder Clap: no figure in the dump (it keeps only the top 5"
+                + " partners of each skill, from Windrun's most-picked pairs)\n");
+  }
+
+  @Test
+  void aFailingGlobalReadLeavesOurLinesAndTheLink() {
+    Mockito.when(lookup.skill(1L))
+        .thenReturn(new SkillAnswer(row(SkillStatKind.SKILL, 1, null, 80, 42), List.of()));
+    Mockito.when(globalStats.snapshot()).thenThrow(new IllegalStateException("db down"));
+    FakeCommandContext context = context("skill", "Storm Bolt");
+
+    command.execute(null, context);
+
+    assertThat(context.getFailures()).isEmpty();
+    assertThat(context.getPosts().get(0))
+        .isEqualTo(
+            """
+            Ability Draft, the last 12 months
+            Storm Bolt: 53% in 80 games
+            All Ability Draft games: [windrun.io](<https://windrun.io/abilities/1>)\
+            """);
   }
 
   @Test

@@ -26,6 +26,9 @@ import com.ako.dbuff.service.replay.analysis.skillstat.SkillStatWording;
 import com.ako.dbuff.service.replay.mode.AbilityDraftProfile;
 import com.ako.dbuff.service.replay.mode.AllPickProfile;
 import com.ako.dbuff.service.replay.report.AbilityLabels;
+import com.ako.dbuff.service.windrun.GlobalSkillStats;
+import com.ako.dbuff.service.windrun.WindrunProperties;
+import com.ako.dbuff.service.windrun.WindrunWording;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
@@ -224,7 +227,9 @@ class SkillPickStatSmokeTest extends ReplayPipelineFixture {
         wording,
         names,
         skillStatProperties,
-        new WindrunLinks());
+        new WindrunLinks(),
+        org.mockito.Mockito.mock(GlobalSkillStats.class),
+        new WindrunWording(new WindrunProperties(), names));
   }
 
   private void ask(List<String> out, String typed, String... options) {

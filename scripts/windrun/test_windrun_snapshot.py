@@ -77,6 +77,13 @@ class ConvertTest(unittest.TestCase):
         sql, _ = convert()
         self.assertIn("'7.42, 7.4''1'", sql)
 
+    def test_default_keeps_every_valid_pair_and_writes_zero(self):
+        sql, s = ws.convert(ABILITIES, PAIRS, "2026-12-15", 0, 1)
+        _, limited = convert(top=10, min_games=1)
+        self.assertGreaterEqual(s["SKILL_PAIR"], limited["SKILL_PAIR"])
+        self.assertIn("('SKILL_PAIR', 5001, 5002,", sql)
+        self.assertRegex(sql, r"VALUES \('7\.42, 7\.4''1', '2026-12-15', now\(\), 0, 1,")
+
     def test_tie_goes_to_lower_partner(self):
         found = {}
         for partner in (5105, 5104, 5103):
@@ -123,6 +130,25 @@ class CliTest(unittest.TestCase):
             r = self.run_cli(ABILITIES, bad, out)
             self.assertEqual(r.returncode, 2)
             self.assertFalse(os.path.exists(out))
+
+    def test_negative_top_exits_2(self):
+        with tempfile.TemporaryDirectory() as d:
+            out = os.path.join(d, "x.sql")
+            r = subprocess.run(
+                [sys.executable, "-I", os.path.join(HERE, "windrun_snapshot.py"), ABILITIES, PAIRS,
+                 "--date", "2026-12-15", "--top", "-1", "--out", out],
+                capture_output=True, text=True,
+            )
+            self.assertEqual(r.returncode, 2)
+            self.assertFalse(os.path.exists(out))
+
+    def test_default_cli_writes_zero_top(self):
+        with tempfile.TemporaryDirectory() as d:
+            out = os.path.join(d, "x.sql")
+            r = self.run_cli(ABILITIES, PAIRS, out)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            with open(out) as f:
+                self.assertIn(", now(), 0, 1,", f.read())
 
     def test_unreadable_json_exits_2(self):
         with tempfile.TemporaryDirectory() as d:
