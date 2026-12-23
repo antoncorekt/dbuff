@@ -49,9 +49,7 @@ public class WindrunWording {
   public List<String> pair(
       GlobalSnapshot snapshot, long first, long second, Optional<GlobalSkillStat> stat) {
     String label = "  " + names.skill(first) + " with " + names.skill(second) + ": ";
-    String text =
-        stat.map(s -> figure(s) + " games")
-            .orElseGet(() -> missingPair(snapshot.topPairsPerSkill()));
+    String text = stat.map(s -> figure(s) + " games").orElseGet(() -> missingPair(snapshot));
     return List.of(header(snapshot), label + text);
   }
 
@@ -76,7 +74,9 @@ public class WindrunWording {
     return pair.firstId() == skillId ? pair.secondId() : pair.firstId();
   }
 
-  private static String missingPair(int topPairsPerSkill) {
+  /** Why a pair has no figure: the dump keeps only Windrun's most-picked pairs. */
+  public String missingPair(GlobalSnapshot snapshot) {
+    int topPairsPerSkill = snapshot.topPairsPerSkill();
     if (topPairsPerSkill > 0) {
       return "no figure in the dump (it keeps only the top "
           + topPairsPerSkill

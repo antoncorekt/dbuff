@@ -132,4 +132,14 @@ class WindrunWordingTest {
           .hasMessageContaining("windrun.best-partners-shown");
     }
   }
+
+  @Test
+  void theMissingPairExplanationIsExposedForFullAndTrimmedDumps() {
+    assertThat(wording(3).missingPair(snapshot(0)))
+        .isEqualTo("no figure in the dump (Windrun lists only its most-picked pairs)");
+    assertThat(wording(3).missingPair(snapshot(10)))
+        .isEqualTo(
+            "no figure in the dump (it keeps only the top 10"
+                + " partners of each skill, from Windrun's most-picked pairs)");
+  }
 }

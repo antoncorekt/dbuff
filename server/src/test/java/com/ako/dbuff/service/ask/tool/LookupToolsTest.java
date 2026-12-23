@@ -30,7 +30,9 @@ class LookupToolsTest {
     when(names.suggestAbility("blnk")).thenReturn(Optional.of("antimage_blink"));
     SkillLookupTool tool =
         new SkillLookupTool(
-            mock(SkillLookup.class), names, mock(ConstantsManagers.class), new AskToolArgs(null));
+            mock(SkillLookup.class),
+            new AskConstantNames(names, new AskToolArgs(null)),
+            mock(ConstantsManagers.class));
     JsonNode input = new ObjectMapper().readTree("{\"mode\":\"skill\",\"skill\":\"blnk\"}");
 
     assertThatThrownBy(() -> tool.call(input, CTX))
