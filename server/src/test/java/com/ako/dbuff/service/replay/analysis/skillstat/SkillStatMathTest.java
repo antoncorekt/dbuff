@@ -25,6 +25,10 @@ class SkillStatMathTest {
     assertThat(SkillStatMath.wilsonLowerBound(3, 3))
         .isLessThan(SkillStatMath.wilsonLowerBound(60, 100));
     assertThat(SkillStatMath.wilsonLowerBound(50, 100)).isCloseTo(0.4038, within(0.001));
+    assertThat(SkillStatMath.wilsonLowerBound(55, 100)).isCloseTo(0.4524442703164345, within(1e-9));
+    assertThat(SkillStatMath.wilsonLowerBound(0, 10)).isCloseTo(0.0, within(1e-9));
+    assertThat(SkillStatMath.wilsonLowerBound(3100, 5000))
+        .isCloseTo(0.6064584966391765, within(1e-9));
   }
 
   @Test

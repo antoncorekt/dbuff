@@ -2,6 +2,7 @@ package com.ako.dbuff.service.ask.tool;
 
 import com.ako.dbuff.service.ask.AskContext;
 import com.ako.dbuff.service.replay.analysis.skillstat.SkillStatNames;
+import com.ako.dbuff.service.windrun.GlobalSkillCatalog;
 import com.ako.dbuff.service.windrun.GlobalSkillStat;
 import com.ako.dbuff.service.windrun.GlobalSkillStats;
 import com.ako.dbuff.service.windrun.GlobalSnapshot;
@@ -148,11 +149,7 @@ public class GlobalSkillStatsTool implements AskTool {
   }
 
   private GlobalSnapshot snapshot() {
-    return stats
-        .snapshot()
-        .orElseThrow(
-            () ->
-                new AskToolException("No Windrun dump is loaded, so there are no global figures"));
+    return stats.snapshot().orElseThrow(() -> new AskToolException(GlobalSkillCatalog.NO_DUMP));
   }
 
   private static GlobalFigures result(
