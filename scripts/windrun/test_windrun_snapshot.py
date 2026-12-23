@@ -131,5 +131,18 @@ class CliTest(unittest.TestCase):
             self.assertEqual(r.returncode, 2)
 
 
+class OddValuesTest(unittest.TestCase):
+    def test_non_finite_and_bool_values_are_skipped(self):
+        rows = [
+            {"abilityId": 5, "numPicks": float("inf"), "wins": 1},
+            {"abilityId": 6, "numPicks": float("nan"), "wins": 1},
+            {"abilityId": True, "numPicks": 10, "wins": 1},
+            {"abilityId": 7, "numPicks": 10, "wins": 4},
+        ]
+        stats, skipped = ws.single_stats(rows)
+        self.assertEqual(stats, [("SKILL", 7, None, 10, 4)])
+        self.assertEqual(skipped, 3)
+
+
 if __name__ == "__main__":
     unittest.main()

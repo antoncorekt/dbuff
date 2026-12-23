@@ -47,8 +47,8 @@ load_prod() {
   aws s3 cp "$file" "s3://${bucket}/windrun/${name}" --region "$REGION"
 
   run_ssm "windrun snapshot load" "set -e
-aws s3 cp s3://${bucket}/windrun/${name} /tmp/${name} --region ${REGION}
 trap 'rm -f /tmp/${name}' EXIT
+aws s3 cp s3://${bucket}/windrun/${name} /tmp/${name} --region ${REGION}
 sudo -u postgres psql -d dbuff -v ON_ERROR_STOP=1 -1 -f /tmp/${name}
 sudo -u postgres psql -d dbuff -c '${SNAPSHOT_QUERY}'"
 }

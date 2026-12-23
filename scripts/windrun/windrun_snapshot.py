@@ -44,7 +44,7 @@ def rows_of(doc, key, path):
 
 
 def number(value):
-    if isinstance(value, bool) or not isinstance(value, (int, float)):
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
         return None
     return value
 
@@ -78,7 +78,7 @@ def single_stats(rows):
     stats, seen, skipped = [], set(), 0
     for row in rows:
         ability = row.get("abilityId") if isinstance(row, dict) else None
-        gw = games_and_wins(row) if isinstance(ability, int) and ability != 0 else None
+        gw = games_and_wins(row) if isinstance(ability, int) and not isinstance(ability, bool) and ability != 0 else None
         if gw is None or ability in seen:
             skipped += 1
             continue
@@ -100,6 +100,8 @@ def pair_candidates(rows, min_games):
         if (
             not isinstance(one, int)
             or not isinstance(two, int)
+            or isinstance(one, bool)
+            or isinstance(two, bool)
             or one == 0
             or two == 0
             or one == two
