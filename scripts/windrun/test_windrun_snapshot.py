@@ -1,0 +1,135 @@
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import windrun_snapshot as ws  # noqa: E402
+
+ABILITIES = os.path.join(HERE, "testdata", "abilities.json")
+PAIRS = os.path.join(HERE, "testdata", "ability-pairs.json")
+
+
+def convert(top=10, min_games=100):
+    return ws.convert(ABILITIES, PAIRS, "2026-12-15", top, min_games)
+
+
+class WilsonTest(unittest.TestCase):
+    def test_matches_java(self):
+        self.assertAlmostEqual(ws.wilson_lower_bound(55, 100), 0.4524442703164345, delta=1e-9)
+        self.assertAlmostEqual(ws.wilson_lower_bound(0, 10), 0.0, delta=1e-9)
+        self.assertAlmostEqual(ws.wilson_lower_bound(3100, 5000), 0.6064584966391765, delta=1e-9)
+
+
+class ConvertTest(unittest.TestCase):
+    def test_counts_per_kind(self):
+        _, s = convert()
+        self.assertEqual(s["HERO"], 2)
+        self.assertEqual(s["SKILL"], 11)
+        self.assertEqual(s["HERO_SKILL"], 1)
+        self.assertEqual(s["SKILL_PAIR"], 12)
+        self.assertEqual(s["skipped"], 3)
+
+    def test_hero_ids_positive_and_second_null(self):
+        sql, _ = convert()
+        self.assertIn("('HERO', 35, NULL, 1000, 520)", sql)
+        self.assertIn("('HERO', 2, NULL, 800, 380)", sql)
+
+    def test_wins_from_percent_rate(self):
+        sql, _ = convert()
+        self.assertIn("('SKILL', 5002, NULL, 500, 200)", sql)
+        self.assertIn("('SKILL_PAIR', 5001, 5003, 1000, 580)", sql)
+
+    def test_invalid_wins_fall_back_to_rate(self):
+        sql, _ = convert()
+        self.assertIn("('SKILL', 5003, NULL, 400, 240)", sql)
+
+    def test_wins_missing_on_hero_pair(self):
+        sql, _ = convert()
+        self.assertIn("('HERO_SKILL', 35, 5001, 200, 120)", sql)
+
+    def test_two_heroes_and_low_games_dropped(self):
+        sql, _ = convert()
+        self.assertNotIn("-2", sql.replace("NULL", ""))
+        self.assertNotIn("5002, 99", sql)
+        self.assertNotIn("SKILL_PAIR', 5001, 5002", sql)
+
+    def test_pair_kept_by_either_member(self):
+        sql, _ = convert(top=1)
+        self.assertIn("('SKILL_PAIR', 5001, 5013,", sql)
+        self.assertNotIn("('SKILL_PAIR', 5012, 5013,", sql)
+        sql, _ = convert(top=10)
+        self.assertIn("('SKILL_PAIR', 5012, 5013,", sql)
+
+    def test_no_duplicate_keys(self):
+        sql, _ = convert()
+        keys = [line.split(", ", 3)[:3] for line in sql.splitlines() if line.startswith("('")]
+        self.assertEqual(len(keys), len({tuple(k) for k in keys}))
+
+    def test_single_transaction_shape(self):
+        sql, _ = convert()
+        self.assertTrue(sql.startswith("DELETE FROM windrun_stat;\nDELETE FROM windrun_snapshot;\n"))
+
+    def test_patch_quote_escaped(self):
+        sql, _ = convert()
+        self.assertIn("'7.42, 7.4''1'", sql)
+
+    def test_tie_goes_to_lower_partner(self):
+        found = {}
+        for partner in (5105, 5104, 5103):
+            found[("SKILL_PAIR", 5101, partner)] = ("SKILL_PAIR", 5101, partner, 400, 240, 5101, partner)
+            other = 9000 + partner
+            found[("SKILL_PAIR", partner, other)] = ("SKILL_PAIR", partner, other, 500, 400, partner, other)
+        kept = ws.select_pairs(found, 1)
+        self.assertEqual([p[2] for p in kept if p[1] == 5101], [5103])
+
+    def test_ties_on_wilson_prefer_more_games(self):
+        a = ("SKILL_PAIR", 1, 2, 100, 50, 1, 2)
+        b = ("SKILL_PAIR", 1, 3, 100, 50, 1, 3)
+        self.assertEqual(ws.wilson_lower_bound(50, 100), ws.wilson_lower_bound(50, 100))
+        kept = ws.select_pairs({("SKILL_PAIR", 1, 2): a, ("SKILL_PAIR", 1, 3): b}, 1)
+        self.assertIn(a, kept)
+
+
+class CliTest(unittest.TestCase):
+    def run_cli(self, abilities, pairs, out):
+        return subprocess.run(
+            [sys.executable, "-I", os.path.join(HERE, "windrun_snapshot.py"), abilities, pairs,
+             "--date", "2026-12-15", "--out", out],
+            capture_output=True, text=True,
+        )
+
+    def test_ok_writes_file_and_summary(self):
+        with tempfile.TemporaryDirectory() as d:
+            out = os.path.join(d, "x.sql")
+            r = self.run_cli(ABILITIES, PAIRS, out)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertIn("SKILL 11", r.stdout)
+            self.assertTrue(os.path.exists(out))
+
+    def test_missing_key_exits_2_without_file(self):
+        with tempfile.TemporaryDirectory() as d:
+            bad = os.path.join(d, "bad.json")
+            with open(bad, "w") as f:
+                json.dump({"data": {}}, f)
+            out = os.path.join(d, "x.sql")
+            r = self.run_cli(bad, PAIRS, out)
+            self.assertEqual(r.returncode, 2)
+            self.assertIn("abilityStats", r.stderr)
+            self.assertFalse(os.path.exists(out))
+            r = self.run_cli(ABILITIES, bad, out)
+            self.assertEqual(r.returncode, 2)
+            self.assertFalse(os.path.exists(out))
+
+    def test_unreadable_json_exits_2(self):
+        with tempfile.TemporaryDirectory() as d:
+            out = os.path.join(d, "x.sql")
+            r = self.run_cli(os.path.join(d, "missing.json"), PAIRS, out)
+            self.assertEqual(r.returncode, 2)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,17 @@
+{"data":{"patches":{"overall":["7.42","7.4'1"]},"abilityStats":[
+{"abilityId":-35,"numPicks":1000,"wins":520,"winrate":0.52},
+{"abilityId":-2,"numPicks":800,"winrate":47.5},
+{"abilityId":5001,"numPicks":2000,"wins":1100,"winrate":0.55},
+{"abilityId":5002,"numPicks":500,"winrate":0.4},
+{"abilityId":5003,"numPicks":400,"wins":9999,"winrate":60},
+{"abilityId":5004,"numPicks":0,"winrate":0.5},
+{"abilityId":5005,"numPicks":300,"winrate":140},
+{"abilityId":5006,"numPicks":300,"wins":150,"winrate":0.5},
+{"abilityId":5007,"numPicks":300,"wins":150,"winrate":0.5},
+{"abilityId":5008,"numPicks":300,"wins":150,"winrate":0.5},
+{"abilityId":5009,"numPicks":300,"wins":150,"winrate":0.5},
+{"abilityId":5010,"numPicks":300,"wins":150,"winrate":0.5},
+{"abilityId":5011,"numPicks":300,"wins":150,"winrate":0.5},
+{"abilityId":5012,"numPicks":300,"wins":150,"winrate":0.5},
+{"abilityId":5013,"numPicks":300,"wins":150,"winrate":0.5}
+]}}
