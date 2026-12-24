@@ -1,0 +1,129 @@
+package com.ako.dbuff.service.draft.screen;
+
+import com.ako.dbuff.service.draft.DraftState.Cell;
+import com.ako.dbuff.service.draft.DraftState.PoolCell;
+import com.ako.dbuff.service.draft.DraftState.Recognised;
+import com.ako.dbuff.service.draft.DraftState.Unrecognised;
+import com.ako.dbuff.service.draft.screen.IconMatcher.Match;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.stream.LongStream;
+import org.junit.jupiter.api.Test;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/** Hero h has the regular skills h*10+1..3 and the ultimate h*10+4. */
+class BoardReaderTest {
+  private final Map<Long, Set<Long>> heroSkills =
+      Map.of(1L, skills(1), 2L, skills(2), 3L, skills(3));
+
+  @Test
+  void gives_a_group_and_its_ultimate_to_one_hero() {
+    List<PoolCell> pool = fit(List.of(certain(14)), certain(11), certain(12), certain(13));
+
+    assertThat(pool)
+        .containsExactly(
+            new Recognised(new Cell(true, 0), 14, 1),
+            new Recognised(new Cell(false, 0), 11, 1),
+            new Recognised(new Cell(false, 1), 12, 1),
+            new Recognised(new Cell(false, 2), 13, 1));
+  }
+
+  @Test
+  void does_not_recognise_the_one_cell_of_another_hero() {
+    List<PoolCell> pool = fit(List.of(), certain(11), certain(22), certain(13));
+
+    assertThat(pool.get(1)).isEqualTo(new Unrecognised(new Cell(false, 1)));
+    assertThat(pool.get(0)).isInstanceOf(Recognised.class);
+    assertThat(pool.get(2)).isInstanceOf(Recognised.class);
+  }
+
+  @Test
+  void does_not_recognise_a_group_of_three_heroes() {
+    List<PoolCell> pool = fit(List.of(), certain(11), certain(22), certain(33));
+
+    assertThat(pool).allMatch(Unrecognised.class::isInstance);
+  }
+
+  @Test
+  void does_not_take_an_uncertain_match() {
+    Optional<Match> weak = Optional.of(new Match(12, IconMatcher.MIN_SCORE - 0.01, 0.5));
+    Optional<Match> close = Optional.of(new Match(13, 0.9, IconMatcher.MIN_GAP - 0.001));
+
+    List<PoolCell> pool = fit(List.of(), certain(11), weak, close);
+
+    assertThat(pool).filteredOn(Recognised.class::isInstance).hasSize(1);
+  }
+
+  @Test
+  void does_not_recognise_two_ultimates_of_one_hero() {
+    Map<Long, Set<Long>> kits = Map.of(1L, Set.of(11L, 12L, 13L, 14L, 15L), 2L, skills(2));
+
+    List<PoolCell> pool =
+        BoardReader.fit(
+            List.of(certain(14), certain(15), certain(24)),
+            List.of(certain(11), certain(12), certain(13), certain(21), certain(22), certain(23)),
+            kits);
+
+    assertThat(pool.get(0)).isEqualTo(new Unrecognised(new Cell(true, 0)));
+    assertThat(pool.get(1)).isEqualTo(new Unrecognised(new Cell(true, 1)));
+    assertThat(pool.get(2)).isEqualTo(new Recognised(new Cell(true, 2), 24, 2));
+  }
+
+  @Test
+  void does_not_recognise_an_ultimate_of_a_hero_that_is_not_on_the_board() {
+    List<PoolCell> pool = fit(List.of(certain(24)), certain(11), certain(12), certain(13));
+
+    assertThat(pool.getFirst()).isEqualTo(new Unrecognised(new Cell(true, 0)));
+  }
+
+  @Test
+  void keeps_the_ultimate_of_a_hero_whose_group_was_not_read() {
+    List<PoolCell> pool =
+        fit(List.of(certain(24)), Optional.empty(), Optional.empty(), Optional.empty());
+
+    assertThat(pool.getFirst()).isEqualTo(new Recognised(new Cell(true, 0), 24, 2));
+  }
+
+  @Test
+  void does_not_recognise_a_skill_seen_in_two_cells() {
+    List<PoolCell> pool = fit(List.of(), certain(11), certain(11), certain(13));
+
+    assertThat(pool)
+        .extracting(cell -> cell instanceof Recognised)
+        .containsExactly(false, false, true);
+  }
+
+  @Test
+  void gives_a_hero_claimed_by_two_groups_to_the_better_supported_one() {
+    List<PoolCell> pool =
+        fit(
+            List.of(),
+            certain(11),
+            certain(12),
+            Optional.empty(),
+            certain(13),
+            Optional.empty(),
+            Optional.empty());
+
+    assertThat(pool)
+        .extracting(cell -> cell instanceof Recognised)
+        .containsExactly(true, true, false, false, false, false);
+  }
+
+  @SafeVarargs
+  private List<PoolCell> fit(List<Optional<Match>> ultimates, Optional<Match>... regulars) {
+    return BoardReader.fit(ultimates, new ArrayList<>(List.of(regulars)), heroSkills);
+  }
+
+  private static Optional<Match> certain(long skillId) {
+    return Optional.of(new Match(skillId, 0.9, 0.3));
+  }
+
+  private static Set<Long> skills(long hero) {
+    return Set.copyOf(LongStream.rangeClosed(hero * 10 + 1, hero * 10 + 4).boxed().toList());
+  }
+}
