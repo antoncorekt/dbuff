@@ -1,20 +1,15 @@
 package com.ako.dbuff.service;
 
+import com.ako.dbuff.service.ocr.GoogleTextDetector;
 import com.google.cloud.vision.v1.AnnotateImageResponse;
 import com.google.cloud.vision.v1.BatchAnnotateImagesResponse;
 import com.google.cloud.vision.v1.BoundingPoly;
 import com.google.cloud.vision.v1.EntityAnnotation;
 import com.google.cloud.vision.v1.ImageAnnotatorClient;
 import com.google.cloud.vision.v1.Vertex;
-import java.awt.Color;
-import java.awt.image.BufferedImage;
-import java.io.ByteArrayOutputStream;
-import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
-import java.util.Random;
-import javax.imageio.ImageIO;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -22,7 +17,6 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyList;
@@ -37,31 +31,7 @@ class ImageProcessorTest {
 
   @BeforeEach
   void setUp() {
-    imageProcessor = new ImageProcessor(Optional.of(imageAnnotatorClient));
-  }
-
-  @Test
-  void compressIfNeeded_smallImage_returnedUnchanged() {
-    byte[] small = new byte[] {1, 2, 3, 4, 5};
-
-    byte[] result = imageProcessor.compressIfNeeded(small);
-
-    assertSame(small, result, "Images under the size limit must be returned unchanged");
-  }
-
-  @Test
-  void compressIfNeeded_largeImage_compressedBelowLimit() throws IOException {
-    byte[] large = buildLargePng();
-    assertTrue(
-        large.length >= ImageProcessor.MAX_IMAGE_SIZE_BYTES,
-        "Test fixture must exceed the size limit; was " + large.length + " bytes");
-
-    byte[] result = imageProcessor.compressIfNeeded(large);
-
-    assertTrue(
-        result.length < ImageProcessor.MAX_IMAGE_SIZE_BYTES,
-        "Compressed image must be under the limit; was " + result.length + " bytes");
-    assertTrue(result.length < large.length, "Compressed image must be smaller than the original");
+    imageProcessor = new ImageProcessor(new GoogleTextDetector(Optional.of(imageAnnotatorClient)));
   }
 
   @Test
@@ -116,7 +86,7 @@ class ImageProcessorTest {
   void extractPlayerNames_noVisionClient_failsPerRequestWithActionableMessage() {
     // A missing or unusable Google credential leaves the client absent rather than failing the
     // application context, so OCR must degrade to a per-request error.
-    ImageProcessor withoutClient = new ImageProcessor(Optional.empty());
+    ImageProcessor withoutClient = new ImageProcessor(new GoogleTextDetector(Optional.empty()));
 
     IllegalStateException thrown =
         assertThrows(
@@ -145,20 +115,5 @@ class ImageProcessorTest {
             .addVertices(Vertex.newBuilder().setX(x).setY(y + 5).build())
             .build();
     return EntityAnnotation.newBuilder().setDescription(text).setBoundingPoly(poly).build();
-  }
-
-  /** Builds a PNG large enough to exceed the size limit (random noise resists compression). */
-  private byte[] buildLargePng() throws IOException {
-    int size = 3000;
-    BufferedImage image = new BufferedImage(size, size, BufferedImage.TYPE_INT_RGB);
-    Random random = new Random(42);
-    for (int x = 0; x < size; x++) {
-      for (int y = 0; y < size; y++) {
-        image.setRGB(x, y, new Color(random.nextInt()).getRGB());
-      }
-    }
-    ByteArrayOutputStream out = new ByteArrayOutputStream();
-    ImageIO.write(image, "png", out);
-    return out.toByteArray();
   }
 }

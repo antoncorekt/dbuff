@@ -3,6 +3,7 @@ package com.ako.dbuff.service.discord.command.impl;
 import com.ako.dbuff.resources.model.DbufInstanceConfigResponse;
 import com.ako.dbuff.resources.model.ExternalPlayerStatisticResponse;
 import com.ako.dbuff.service.discord.DiscordStatisticFormatter;
+import com.ako.dbuff.service.discord.ScoutReport;
 import com.ako.dbuff.service.discord.command.FakeCommandContext;
 import com.ako.dbuff.service.instance.DbufInstanceConfigService;
 import com.ako.dbuff.service.ranking.ExternalPlayerStatisticService;
@@ -34,7 +35,7 @@ class ScoutCommandTest {
         new ScoutCommand(
             instanceConfigService,
             externalPlayerStatisticService,
-            scoreboardStatisticService,
+            new ScoutReport(scoreboardStatisticService, formatter),
             formatter);
 
     Mockito.when(instanceConfigService.getByDiscordChannelId(Mockito.anyString()))

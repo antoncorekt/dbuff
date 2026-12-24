@@ -3,12 +3,12 @@ package com.ako.dbuff.service.discord.command.impl;
 import com.ako.dbuff.resources.model.DbufInstanceConfigResponse;
 import com.ako.dbuff.resources.model.ExternalPlayerStatisticResponse;
 import com.ako.dbuff.service.discord.DiscordStatisticFormatter;
+import com.ako.dbuff.service.discord.ScoutReport;
 import com.ako.dbuff.service.discord.command.AsyncReply;
 import com.ako.dbuff.service.discord.command.CommandContext;
 import com.ako.dbuff.service.discord.command.DbuffCommand;
 import com.ako.dbuff.service.instance.DbufInstanceConfigService;
 import com.ako.dbuff.service.ranking.ExternalPlayerStatisticService;
-import com.ako.dbuff.service.ranking.ScoreboardStatisticService;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -39,7 +39,7 @@ public class ScoutCommand implements DbuffCommand {
 
   private final DbufInstanceConfigService instanceConfigService;
   private final ExternalPlayerStatisticService externalPlayerStatisticService;
-  private final ScoreboardStatisticService scoreboardStatisticService;
+  private final ScoutReport scoutReport;
   private final DiscordStatisticFormatter formatter;
 
   @Override
@@ -130,15 +130,7 @@ public class ScoutCommand implements DbuffCommand {
       return;
     }
 
-    List<ExternalPlayerStatisticResponse> opponents =
-        scoreboardStatisticService.getStatisticsForInstance(instanceId, image.get());
-    if (opponents.isEmpty()) {
-      reply.post("No opponents detected on the scoreboard.");
-      return;
-    }
-
-    reply.post("Found **" + opponents.size() + "** opponents:");
-    opponents.forEach(opponent -> reply.postLines(formatter.formatPlayer(opponent)));
+    scoutReport.post(reply, instanceId, image.get());
   }
 
   private Optional<String> instanceId(CommandContext context) {
