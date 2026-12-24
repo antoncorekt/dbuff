@@ -74,6 +74,7 @@ public class WindrunGlobalSkillStats implements GlobalSkillStats, GlobalSkillCat
   }
 
   private static GlobalSkillStat toStat(WindrunStatDomain d) {
-    return new GlobalSkillStat(d.getFirstId(), d.getSecondId(), d.getGames(), d.getWins());
+    return new GlobalSkillStat(
+        d.getFirstId(), d.getSecondId(), d.getGames(), d.getWins(), d.getAvgPickPosition());
   }
 }

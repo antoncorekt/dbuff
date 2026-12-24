@@ -66,6 +66,11 @@ def games_and_wins(row):
     return games, int(math.floor(rate * games + 0.5))
 
 
+def pick_position(row):
+    value = number(row.get("avgPickPosition"))
+    return None if value is None or value <= 0 else float(value)
+
+
 def patch_of(data):
     patches = data.get("patches")
     overall = patches.get("overall") if isinstance(patches, dict) else None
@@ -84,7 +89,7 @@ def single_stats(rows):
             continue
         seen.add(ability)
         kind, first = ("HERO", -ability) if ability < 0 else ("SKILL", ability)
-        stats.append((kind, first, None, gw[0], gw[1]))
+        stats.append((kind, first, None, gw[0], gw[1], pick_position(row)))
     return stats, skipped
 
 
@@ -145,10 +150,14 @@ def quote(text):
     return "'" + text.replace("'", "''") + "'"
 
 
+def nullable(value):
+    return "NULL" if value is None else str(value)
+
+
 def build_sql(patch, date, top, min_games, stats, pairs, skipped):
     heroes = sum(1 for s in stats if s[0] == "HERO")
     skills = len(stats) - heroes
-    rows = list(stats) + [p[:5] for p in pairs]
+    rows = list(stats) + [p[:5] + (None,) for p in pairs]
     out = ["DELETE FROM windrun_stat;", "DELETE FROM windrun_snapshot;"]
     out.append(
         "INSERT INTO windrun_snapshot (patch, snapshot_date, imported_at, top_pairs_per_skill, "
@@ -158,10 +167,13 @@ def build_sql(patch, date, top, min_games, stats, pairs, skipped):
     )
     for i in range(0, len(rows), BATCH):
         values = ",\n".join(
-            "(%s, %d, %s, %d, %d)" % (quote(k), f, "NULL" if s is None else str(s), g, w)
-            for k, f, s, g, w in rows[i : i + BATCH]
+            "(%s, %d, %s, %d, %d, %s)" % (quote(k), f, nullable(s), g, w, nullable(a))
+            for k, f, s, g, w, a in rows[i : i + BATCH]
         )
-        out.append("INSERT INTO windrun_stat (kind, first_id, second_id, games, wins) VALUES\n%s;" % values)
+        out.append(
+            "INSERT INTO windrun_stat (kind, first_id, second_id, games, wins, avg_pick_position) "
+            "VALUES\n%s;" % values
+        )
     return "\n".join(out) + "\n", skills, heroes
 
 
