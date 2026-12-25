@@ -52,8 +52,8 @@ public class VisionConfig {
    * <p>Returning null rather than throwing is deliberate. A {@code @Bean} method that throws fails
    * the entire application context, so an unreadable or revoked Google key would take the whole
    * service down — including match ingestion and Discord reporting, which have nothing to do with
-   * OCR. Spring registers a null return as an absent bean, which {@code ImageProcessor} injects as
-   * an empty {@link java.util.Optional} and reports per-request instead.
+   * OCR. Spring registers a null return as an absent bean, which {@code GoogleTextDetector} injects
+   * as an empty {@link java.util.Optional} and reports per-request instead.
    *
    * @return a configured Vision client, or {@code null} if credentials are missing or unusable
    */
