@@ -1,53 +1,25 @@
 package com.ako.dbuff.service;
 
-import com.google.cloud.vision.v1.AnnotateImageRequest;
-import com.google.cloud.vision.v1.AnnotateImageResponse;
-import com.google.cloud.vision.v1.BatchAnnotateImagesResponse;
-import com.google.cloud.vision.v1.EntityAnnotation;
-import com.google.cloud.vision.v1.Feature;
-import com.google.cloud.vision.v1.Image;
-import com.google.cloud.vision.v1.ImageAnnotatorClient;
-import com.google.cloud.vision.v1.Vertex;
-import com.google.protobuf.ByteString;
-import java.awt.Graphics2D;
-import java.awt.RenderingHints;
-import java.awt.image.BufferedImage;
-import java.io.ByteArrayInputStream;
-import java.io.ByteArrayOutputStream;
-import java.io.IOException;
+import com.ako.dbuff.service.ocr.DetectedText;
+import com.ako.dbuff.service.ocr.TextDetector;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
-import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
-import javax.imageio.IIOImage;
-import javax.imageio.ImageIO;
-import javax.imageio.ImageWriteParam;
-import javax.imageio.ImageWriter;
-import javax.imageio.stream.ImageOutputStream;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 /**
- * Extracts player names from an uploaded image using Google Cloud Vision text detection (OCR).
- *
- * <p>The Vision API rejects requests whose (base64-encoded) payload is too large, so images at or
- * above {@link #MAX_IMAGE_SIZE_BYTES} are transparently re-encoded/scaled down before being sent.
+ * Extracts player names from an uploaded image, using the words found by a {@link TextDetector}.
  */
 @Slf4j
 @Service
 public class ImageProcessor {
 
-  /** Google Vision has a request size limit; keep the raw image comfortably under it. */
-  static final int MAX_IMAGE_SIZE_BYTES = 4 * 1024 * 1024;
-
   /** Expected number of player names on a Dota 2 scoreboard (5 Radiant + 5 Dire). */
   private static final int EXPECTED_PLAYER_COUNT = 10;
-
-  /** Lowest JPEG quality we will drop to while trying to fit under the size limit. */
-  private static final float MIN_JPEG_QUALITY = 0.3f;
 
   /**
    * Labels shown above an unpicked Ability Draft slot ("ГЕРОЯ НЕТ" in Russian, "NO HERO" in
@@ -65,15 +37,10 @@ public class ImageProcessor {
   /** Emitted for a slot whose label is detected but whose name OCR cannot read (e.g. "///"). */
   private static final String UNKNOWN_PLAYER = "UNKNOWN";
 
-  private final ImageAnnotatorClient imageAnnotatorClient;
+  private final TextDetector textDetector;
 
-  /**
-   * @param imageAnnotatorClient the Vision client, empty when no usable Google credentials were
-   *     found — see {@code VisionConfig#imageAnnotatorClient()}. Taking this as an {@link Optional}
-   *     keeps a missing credential from failing the application context, so only OCR degrades.
-   */
-  public ImageProcessor(Optional<ImageAnnotatorClient> imageAnnotatorClient) {
-    this.imageAnnotatorClient = imageAnnotatorClient.orElse(null);
+  public ImageProcessor(TextDetector textDetector) {
+    this.textDetector = textDetector;
   }
 
   /**
@@ -82,48 +49,19 @@ public class ImageProcessor {
    *
    * @param imageBytes the raw image bytes (PNG, JPEG, etc.)
    * @return the list of extracted player names (may be fewer than expected if OCR is incomplete)
-   * @throws IllegalStateException if no Vision client could be created at startup
+   * @throws IllegalStateException if text detection is unavailable or reports an error
    */
   public List<String> extractPlayerNames(byte[] imageBytes) {
-    if (imageAnnotatorClient == null) {
-      throw new IllegalStateException(
-          "OCR is unavailable: no Google Vision client was created. Set "
-              + "google.vision.credentials-path (or GOOGLE_APPLICATION_CREDENTIALS) and restart.");
-    }
-    if (imageBytes == null || imageBytes.length == 0) {
-      throw new IllegalArgumentException("Image is empty");
-    }
-
-    byte[] payload = compressIfNeeded(imageBytes);
-
-    Image image = Image.newBuilder().setContent(ByteString.copyFrom(payload)).build();
-    Feature feature = Feature.newBuilder().setType(Feature.Type.DOCUMENT_TEXT_DETECTION).build();
-    AnnotateImageRequest request =
-        AnnotateImageRequest.newBuilder().addFeatures(feature).setImage(image).build();
-
-    BatchAnnotateImagesResponse batchResponse =
-        imageAnnotatorClient.batchAnnotateImages(List.of(request));
-    AnnotateImageResponse response = batchResponse.getResponses(0);
-
-    if (response.hasError()) {
-      throw new IllegalStateException(
-          "Google Vision returned an error: " + response.getError().getMessage());
-    }
-
-    if (log.isDebugEnabled()) {
-      log.debug("Vision detected raw text:\n{}", response.getFullTextAnnotation().getText());
-    }
-
-    List<String> names = parsePlayerNames(response);
-    log.info("Extracted {} player names: {}", names.size(), names);
+    List<String> names = parsePlayerNames(textDetector.detect(imageBytes));
+    log.info("Extracted {} player names", names.size());
     return names;
   }
 
   /**
-   * Extracts player names from the Vision word-level annotations using the Ability Draft layout.
+   * Extracts player names from the detected words using the Ability Draft layout.
    *
-   * <p>The flat {@code fullText} interleaves both player columns with unrelated centre-screen UI
-   * text (draft board, chat, timers), so it cannot be split by lines. Instead this uses each word's
+   * <p>The flat full text interleaves both player columns with unrelated centre-screen UI text
+   * (draft board, chat, timers), so it cannot be split by lines. Instead this uses each word's
    * bounding box: names live in two vertical columns (far left and far right), and every player
    * name sits directly beneath a "ГЕРОЯ НЕТ" / "NO HERO" slot label. We therefore group words into
    * lines per column and, for each slot-label line, take the line immediately below it as the name.
@@ -134,43 +72,22 @@ public class ImageProcessor {
    * OCR; such slots are emitted as {@value #UNKNOWN_PLAYER} so the result still maps 1:1 to the ten
    * on-screen slots.
    *
-   * @param response the Vision response containing text annotations with bounding boxes
+   * @param text the detected words with their boxes
    * @return up to {@value #EXPECTED_PLAYER_COUNT} player names, left column first then right
    */
-  private List<String> parsePlayerNames(AnnotateImageResponse response) {
-    List<EntityAnnotation> annotations = response.getTextAnnotationsList();
-    if (annotations.size() <= 1) {
-      return List.of();
-    }
-
-    // Index 0 is the whole-image text block; indexes 1..N are individual words with boxes.
+  private List<String> parsePlayerNames(DetectedText text) {
     List<Word> words = new ArrayList<>();
     int maxX = 0;
-    for (int i = 1; i < annotations.size(); i++) {
-      EntityAnnotation annotation = annotations.get(i);
-      List<Vertex> vertices = annotation.getBoundingPoly().getVerticesList();
-      if (vertices.isEmpty()) {
-        continue;
-      }
-      int sumX = 0;
-      int sumY = 0;
-      for (Vertex vertex : vertices) {
-        sumX += vertex.getX();
-        sumY += vertex.getY();
-        maxX = Math.max(maxX, vertex.getX());
-      }
-      words.add(
-          new Word(annotation.getDescription(), sumX / vertices.size(), sumY / vertices.size()));
+    for (DetectedText.Word word : text.words()) {
+      words.add(new Word(word.text(), word.box().centerX(), word.box().centerY()));
+      maxX = Math.max(maxX, word.box().right());
     }
     if (words.isEmpty()) {
       return List.of();
     }
 
     // Vertical midline separates the two player columns.
-    int midX =
-        response.getFullTextAnnotation().getPagesCount() > 0
-            ? response.getFullTextAnnotation().getPages(0).getWidth() / 2
-            : maxX / 2;
+    int midX = text.width() > 0 ? text.width() / 2 : maxX / 2;
 
     List<String> names = new ArrayList<>(extractColumnNames(words, midX, true));
     names.addAll(extractColumnNames(words, midX, false));
@@ -280,101 +197,5 @@ public class ImageProcessor {
       this.centerX = centerX;
       this.centerY = centerY;
     }
-  }
-
-  /**
-   * Returns the image unchanged when it is already under {@link #MAX_IMAGE_SIZE_BYTES}, otherwise
-   * re-encodes it as JPEG, progressively lowering quality and then scaling dimensions until it
-   * fits.
-   *
-   * @param imageBytes the raw image bytes
-   * @return image bytes guaranteed (best effort) to be under the size limit
-   */
-  byte[] compressIfNeeded(byte[] imageBytes) {
-    if (imageBytes.length < MAX_IMAGE_SIZE_BYTES) {
-      return imageBytes;
-    }
-
-    log.warn(
-        "Image size {} bytes >= limit {} bytes; compressing before sending to Google Vision",
-        imageBytes.length,
-        MAX_IMAGE_SIZE_BYTES);
-
-    try {
-      BufferedImage image = ImageIO.read(new ByteArrayInputStream(imageBytes));
-      if (image == null) {
-        log.warn("Unable to decode image for compression; sending original bytes");
-        return imageBytes;
-      }
-
-      // First pass: keep dimensions, drop JPEG quality.
-      for (float quality = 0.85f; quality >= MIN_JPEG_QUALITY; quality -= 0.15f) {
-        byte[] encoded = encodeJpeg(image, quality);
-        if (encoded.length < MAX_IMAGE_SIZE_BYTES) {
-          log.warn("Compressed image to {} bytes at JPEG quality {}", encoded.length, quality);
-          return encoded;
-        }
-      }
-
-      // Second pass: still too big, scale dimensions down by 25% at a time.
-      BufferedImage scaled = image;
-      for (int attempt = 0; attempt < 6; attempt++) {
-        int newWidth = (int) (scaled.getWidth() * 0.75);
-        int newHeight = (int) (scaled.getHeight() * 0.75);
-        if (newWidth <= 0 || newHeight <= 0) {
-          break;
-        }
-        scaled = scale(scaled, newWidth, newHeight);
-        byte[] encoded = encodeJpeg(scaled, MIN_JPEG_QUALITY);
-        if (encoded.length < MAX_IMAGE_SIZE_BYTES) {
-          log.warn(
-              "Compressed image to {} bytes at {}x{} (JPEG quality {})",
-              encoded.length,
-              newWidth,
-              newHeight,
-              MIN_JPEG_QUALITY);
-          return encoded;
-        }
-      }
-
-      log.warn("Could not compress image below limit; sending best-effort smallest encoding");
-      return encodeJpeg(scaled, MIN_JPEG_QUALITY);
-    } catch (IOException e) {
-      log.warn("Failed to compress image; sending original bytes", e);
-      return imageBytes;
-    }
-  }
-
-  private byte[] encodeJpeg(BufferedImage image, float quality) throws IOException {
-    // JPEG has no alpha channel; flatten onto an RGB canvas to avoid encoding failures.
-    BufferedImage rgb =
-        new BufferedImage(image.getWidth(), image.getHeight(), BufferedImage.TYPE_INT_RGB);
-    Graphics2D graphics = rgb.createGraphics();
-    graphics.drawImage(image, 0, 0, null);
-    graphics.dispose();
-
-    ImageWriter writer = ImageIO.getImageWritersByFormatName("jpeg").next();
-    ImageWriteParam param = writer.getDefaultWriteParam();
-    param.setCompressionMode(ImageWriteParam.MODE_EXPLICIT);
-    param.setCompressionQuality(quality);
-
-    ByteArrayOutputStream out = new ByteArrayOutputStream();
-    try (ImageOutputStream ios = ImageIO.createImageOutputStream(out)) {
-      writer.setOutput(ios);
-      writer.write(null, new IIOImage(rgb, null, null), param);
-    } finally {
-      writer.dispose();
-    }
-    return out.toByteArray();
-  }
-
-  private BufferedImage scale(BufferedImage source, int width, int height) {
-    BufferedImage scaled = new BufferedImage(width, height, BufferedImage.TYPE_INT_RGB);
-    Graphics2D graphics = scaled.createGraphics();
-    graphics.setRenderingHint(
-        RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
-    graphics.drawImage(source, 0, 0, width, height, null);
-    graphics.dispose();
-    return scaled;
   }
 }

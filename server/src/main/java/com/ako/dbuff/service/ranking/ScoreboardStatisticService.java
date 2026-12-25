@@ -67,14 +67,24 @@ public class ScoreboardStatisticService {
   public List<ExternalPlayerStatisticResponse> getStatistics(
       Collection<Long> focusPlayerIds, byte[] imageBytes) {
 
-    // 1. Detect the player names on the scoreboard.
-    List<String> detectedNames = imageProcessor.extractPlayerNames(imageBytes);
-    log.info("Detected {} names from image: {}", detectedNames.size(), detectedNames);
+    return getStatisticsForNames(focusPlayerIds, imageProcessor.extractPlayerNames(imageBytes));
+  }
 
-    // 2. Resolve the focus group's own names so we can exclude ourselves.
+  /**
+   * Computes statistics for each opponent among names already read from a scoreboard.
+   *
+   * @param focusPlayerIds the focus group (our own) account IDs
+   * @param detectedNames the names on the scoreboard, ours included
+   * @return statistics for each opponent, excluding the focus group's own players
+   */
+  @Transactional(readOnly = true)
+  public List<ExternalPlayerStatisticResponse> getStatisticsForNames(
+      Collection<Long> focusPlayerIds, List<String> detectedNames) {
+
+    // 1. Resolve the focus group's own names so we can exclude ourselves.
     Set<String> focusNames = resolveFocusNames(focusPlayerIds);
 
-    // 3. Keep only opponents' readable names: drop ourselves, the UNKNOWN placeholder and blanks.
+    // 2. Keep only opponents' readable names: drop ourselves, the UNKNOWN placeholder and blanks.
     List<String> opponents =
         detectedNames.stream()
             .filter(name -> name != null && !name.isBlank())
@@ -83,9 +93,9 @@ public class ScoreboardStatisticService {
             .distinct()
             .toList();
 
-    log.info("Computing statistics for {} opponents: {}", opponents.size(), opponents);
+    log.info("Computing statistics for {} opponents", opponents.size());
 
-    // 4. Compute statistics for each opponent against the focus group.
+    // 3. Compute statistics for each opponent against the focus group.
     return opponents.stream()
         .map(name -> externalPlayerStatisticService.getStatistics(focusPlayerIds, name))
         .toList();

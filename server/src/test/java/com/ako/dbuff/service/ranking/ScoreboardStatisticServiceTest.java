@@ -18,6 +18,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -54,6 +55,22 @@ class ScoreboardStatisticServiceTest {
     verify(externalPlayerStatisticService).getStatistics(focusIds, "EnemyTwo");
     verify(externalPlayerStatisticService, never()).getStatistics(eq(focusIds), eq("Chupapi"));
     verify(externalPlayerStatisticService, never()).getStatistics(eq(focusIds), eq("UNKNOWN"));
+  }
+
+  @Test
+  void getStatisticsForNames_usesTheGivenNamesWithoutReadingAnImage() {
+    Set<Long> focusIds = Set.of(1L);
+    when(playerRepo.findByAccountIds(focusIds)).thenReturn(List.of(player(1L, "Ярик")));
+    when(externalPlayerStatisticService.getStatistics(eq(focusIds), any()))
+        .thenAnswer(invocation -> response(invocation.getArgument(1)));
+
+    List<ExternalPlayerStatisticResponse> result =
+        service.getStatisticsForNames(focusIds, List.of("ярик", " ", "Враг"));
+
+    assertEquals(
+        List.of("Враг"),
+        result.stream().map(ExternalPlayerStatisticResponse::getPlayerName).toList());
+    verifyNoInteractions(imageProcessor);
   }
 
   private PlayerDomain player(Long id, String name) {
