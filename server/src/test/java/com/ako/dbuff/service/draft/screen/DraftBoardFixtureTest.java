@@ -40,6 +40,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.stream.Collectors;
 import javax.imageio.IIOImage;
 import javax.imageio.ImageIO;
 import javax.imageio.ImageWriteParam;
@@ -115,14 +116,22 @@ class DraftBoardFixtureTest {
   void recognises_it_as_a_jpeg_of_quality_60() throws IOException {
     BufferedImage jpeg = asJpeg(ImageIO.read(SCREENSHOT.toFile()), 0.6f);
 
-    assertGate("jpeg 0.6", read(jpeg));
+    Reading reading = read(jpeg);
+    assertGate("jpeg 0.6", reading);
+    assertSamePoolAsOriginal(reading);
   }
 
   @Test
   void recognises_it_scaled_to_1440p() throws IOException {
     BufferedImage large = scaled(ImageIO.read(SCREENSHOT.toFile()), 2560, 1440);
 
-    assertGate("2560x1440", read(large));
+    Reading reading = read(large);
+    assertGate("2560x1440", reading);
+    assertSamePoolAsOriginal(reading);
+  }
+
+  private static void assertSamePoolAsOriginal(Reading reading) throws IOException {
+    assertThat(reading.pool()).isEqualTo(read(ImageIO.read(SCREENSHOT.toFile())).pool());
   }
 
   private record Reading(
@@ -140,14 +149,28 @@ class DraftBoardFixtureTest {
   /** The plain best matches alone must already make a pool: no structure rule, no limit. */
   private static void assertGate(String variant, Reading reading) {
     report(variant, reading);
+    Set<Long> ultimateHeroes =
+        reading.ultimates().stream()
+            .flatMap(match -> owners(match.orElseThrow().skillId()).stream())
+            .collect(Collectors.toSet());
     Set<Long> groupHeroes = new HashSet<>();
     for (int group = 0; group < 12; group++) {
-      Set<Long> common = new HashSet<>(HERO_SKILLS.keySet());
-      for (int cell = group * 3; cell < group * 3 + 3; cell++) {
-        common.retainAll(owners(reading.regulars().get(cell).orElseThrow().skillId()));
-      }
-      assertThat(common).as("%s: hero of group %d", variant, group).hasSize(1);
-      groupHeroes.addAll(common);
+      List<List<Long>> cells =
+          reading.regulars().subList(group * 3, group * 3 + 3).stream()
+              .map(match -> owners(match.orElseThrow().skillId()))
+              .toList();
+      List<Long> heroes =
+          HERO_SKILLS.keySet().stream()
+              .filter(hero -> cells.stream().filter(owners -> owners.contains(hero)).count() >= 2)
+              .toList();
+      assertThat(heroes).as("%s: hero of group %d", variant, group).hasSize(1);
+      assertThat(cells)
+          .as("%s: each cell of group %d is the hero's or a filler", variant, group)
+          .allMatch(
+              owners ->
+                  owners.contains(heroes.getFirst())
+                      || owners.stream().noneMatch(ultimateHeroes::contains));
+      groupHeroes.add(heroes.getFirst());
     }
     assertThat(groupHeroes).as("%s: heroes of the groups", variant).hasSize(12);
     assertThat(reading.regulars().stream().map(match -> match.orElseThrow().skillId()).distinct())

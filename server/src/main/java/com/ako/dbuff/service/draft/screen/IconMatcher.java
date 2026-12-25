@@ -9,8 +9,8 @@ import java.util.Optional;
 
 /** Finds which icon is drawn in a cell, allowing for a cell that is a little off or resized. */
 public final class IconMatcher {
-  static final double MIN_SCORE = 0.60;
-  static final double MIN_GAP = 0.03;
+  static final double MIN_SCORE = 0.70;
+  static final double MIN_GAP = 0.05;
 
   private static final double[] SCALES = {0.88, 0.94, 1.0, 1.06, 1.12};
   // Shifts as shares of the cell side.

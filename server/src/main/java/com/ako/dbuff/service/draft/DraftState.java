@@ -24,6 +24,11 @@ public record DraftState(List<PoolCell> pool, List<Player> players, Side firstTu
     Cell cell();
   }
 
+  /**
+   * {@code ownerHeroId} is the hero the skill belongs to. That is the hero of the cell's group, but
+   * for a filler: a skill of another hero in the group of a hero that has too few of its own. The
+   * heroes of the pool are therefore the owners of the ultimates.
+   */
   public record Recognised(Cell cell, long skillId, long ownerHeroId) implements PoolCell {}
 
   public record Unrecognised(Cell cell) implements PoolCell {}

@@ -33,12 +33,49 @@ class BoardReaderTest {
   }
 
   @Test
-  void does_not_recognise_the_one_cell_of_another_hero() {
-    List<PoolCell> pool = fit(List.of(), certain(11), certain(22), certain(13));
+  void does_not_recognise_a_cell_of_a_hero_whose_ultimate_is_on_the_board() {
+    List<PoolCell> pool = fit(List.of(certain(24)), certain(11), certain(22), certain(13));
+
+    assertThat(pool.get(2)).isEqualTo(new Unrecognised(new Cell(false, 1)));
+    assertThat(pool.get(1)).isInstanceOf(Recognised.class);
+    assertThat(pool.get(3)).isInstanceOf(Recognised.class);
+  }
+
+  @Test
+  void does_not_recognise_a_cell_of_the_hero_of_another_group() {
+    List<PoolCell> pool =
+        fit(
+            List.of(),
+            certain(11),
+            certain(22),
+            certain(13),
+            certain(21),
+            certain(23),
+            Optional.empty());
 
     assertThat(pool.get(1)).isEqualTo(new Unrecognised(new Cell(false, 1)));
-    assertThat(pool.get(0)).isInstanceOf(Recognised.class);
-    assertThat(pool.get(2)).isInstanceOf(Recognised.class);
+  }
+
+  @Test
+  void keeps_a_filler_with_its_own_hero() {
+    List<PoolCell> pool = fit(List.of(certain(14)), certain(11), certain(22), certain(13));
+
+    assertThat(pool.get(2)).isEqualTo(new Recognised(new Cell(false, 1), 22, 2));
+  }
+
+  @Test
+  void does_not_keep_a_filler_while_a_hero_of_the_board_is_unknown() {
+    List<PoolCell> pool =
+        fit(
+            List.of(certain(14), Optional.empty()),
+            certain(11),
+            certain(32),
+            certain(13),
+            Optional.empty(),
+            Optional.empty(),
+            Optional.empty());
+
+    assertThat(pool.get(3)).isEqualTo(new Unrecognised(new Cell(false, 1)));
   }
 
   @Test
@@ -49,13 +86,22 @@ class BoardReaderTest {
   }
 
   @Test
+  void does_not_name_a_group_by_one_cell() {
+    List<PoolCell> pool = fit(List.of(), certain(11), Optional.empty(), Optional.empty());
+
+    assertThat(pool).allMatch(Unrecognised.class::isInstance);
+  }
+
+  @Test
   void does_not_take_an_uncertain_match() {
     Optional<Match> weak = Optional.of(new Match(12, IconMatcher.MIN_SCORE - 0.01, 0.5));
     Optional<Match> close = Optional.of(new Match(13, 0.9, IconMatcher.MIN_GAP - 0.001));
 
-    List<PoolCell> pool = fit(List.of(), certain(11), weak, close);
+    List<PoolCell> pool = fit(List.of(certain(14)), certain(11), weak, close);
 
-    assertThat(pool).filteredOn(Recognised.class::isInstance).hasSize(1);
+    assertThat(pool)
+        .extracting(cell -> cell instanceof Recognised)
+        .containsExactly(true, false, false, false);
   }
 
   @Test
@@ -90,11 +136,11 @@ class BoardReaderTest {
 
   @Test
   void does_not_recognise_a_skill_seen_in_two_cells() {
-    List<PoolCell> pool = fit(List.of(), certain(11), certain(11), certain(13));
+    List<PoolCell> pool = fit(List.of(certain(11)), certain(11), certain(12), certain(13));
 
     assertThat(pool)
         .extracting(cell -> cell instanceof Recognised)
-        .containsExactly(false, false, true);
+        .containsExactly(false, false, true, true);
   }
 
   @Test
