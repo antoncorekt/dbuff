@@ -12,8 +12,8 @@ import org.springframework.stereotype.Component;
 public class SkillFunctions {
   private static final String PASSIVE = "Passive";
   private static final String AUTOCAST = "Autocast";
-  private static final String HIDDEN = "Hidden";
-  private static final String AD_SUFFIX = "_ad";
+  public static final String HIDDEN = "Hidden";
+  public static final String AD_SUFFIX = "_ad";
 
   private final HeroKits kits;
   private final IntentProfileCalculator calculator;

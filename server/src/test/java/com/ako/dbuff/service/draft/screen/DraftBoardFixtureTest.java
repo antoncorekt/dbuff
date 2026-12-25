@@ -1,12 +1,22 @@
 package com.ako.dbuff.service.draft.screen;
 
+import com.ako.dbuff.dao.repo.PlayerRepo;
+import com.ako.dbuff.service.constant.ConstantsManagers;
 import com.ako.dbuff.service.constant.data.AbilityConstant;
+import com.ako.dbuff.service.constant.data.AbilityIdsConstant;
+import com.ako.dbuff.service.constant.data.HeroConstant;
 import com.ako.dbuff.service.constant.data.HeroesAbilityConstant;
+import com.ako.dbuff.service.discord.command.SkillNameIndex;
 import com.ako.dbuff.service.discord.icon.IconImages;
+import com.ako.dbuff.service.draft.DraftState;
 import com.ako.dbuff.service.draft.DraftState.PoolCell;
 import com.ako.dbuff.service.draft.DraftState.Recognised;
+import com.ako.dbuff.service.draft.DraftState.Side;
 import com.ako.dbuff.service.draft.screen.DraftScreenLayout.Box;
+import com.ako.dbuff.service.draft.screen.DraftScreenReader.Result;
 import com.ako.dbuff.service.draft.screen.IconMatcher.Match;
+import com.ako.dbuff.service.ocr.DetectedText;
+import com.ako.dbuff.service.ocr.TextDetector;
 import com.ako.dbuff.service.replay.report.chart.SkillIconImages;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.DeserializationFeature;
@@ -53,6 +63,9 @@ import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 /**
  * The recognition gate on a real draft screenshot. Needs {@code ~/dbuff-fixtures}; the screenshot,
@@ -66,10 +79,6 @@ class DraftBoardFixtureTest {
   private static final String CDN = "https://cdn.cloudflare.steamstatic.com";
   private static final String HERO_ABILITIES_URL =
       "https://api.opendota.com/api/constants/hero_abilities";
-  // The place of the ultimate in a hero's ability list.
-  private static final int ULTIMATE_POSITION = 5;
-  // Ogre Magi's list is longer, so his ultimate is one place further.
-  private static final String ULTIMATE_ELSEWHERE = "ogre_magi_multicast";
   private static final int DOWNLOADS = 8;
   private static final Duration DOWNLOAD_LIMIT = Duration.ofSeconds(20);
   private static final ObjectMapper JSON =
@@ -89,9 +98,7 @@ class DraftBoardFixtureTest {
     Map<String, String> names =
         JSON.readValue(
             constants.resolve("constants-ability-ids.json").toFile(), new TypeReference<>() {});
-    Map<String, AbilityConstant> abilities =
-        JSON.readValue(
-            constants.resolve("constants-abilities.json").toFile(), new TypeReference<>() {});
+    Map<String, AbilityConstant> abilities = abilityConstants();
     for (JsonNode skill :
         JSON.readTree(FIXTURES.resolve("windrun/abilities.json").toFile())
             .at("/data/abilityStats")) {
@@ -103,7 +110,11 @@ class DraftBoardFixtureTest {
         NAMES.put(id, names.get(String.valueOf(id)));
       }
     }
-    download(abilities);
+    for (Map.Entry<Long, byte[]> entry : download(NAMES, abilities).entrySet()) {
+      BufferedImage icon = ImageIO.read(new ByteArrayInputStream(entry.getValue()));
+      ICONS.put(entry.getKey(), icon);
+      IconSignature.of(icon).ifPresent(signature -> SIGNATURES.put(entry.getKey(), signature));
+    }
     findUltimates();
     System.out.println("Icons: " + ICONS.size() + " of " + NAMES.size() + " skills");
   }
@@ -137,6 +148,98 @@ class DraftBoardFixtureTest {
     Reading reading = read(large);
     assertGate("2560x1440", reading);
     assertSamePoolAsOriginal(reading);
+  }
+
+  /**
+   * The skills and icons as the application takes them from the constants, which is more than the
+   * Windrun figures list. Only the words and the database are left out.
+   */
+  @Test
+  void reads_it_with_the_skills_of_the_application() throws Exception {
+    Path constants = FIXTURES.resolve("replays");
+    Map<String, HeroConstant> heroes =
+        JSON.readValue(
+            constants.resolve("constants-heroes.json").toFile(), new TypeReference<>() {});
+    ConstantsManagers managers = mock(ConstantsManagers.class);
+    when(managers.getHeroConstantMap()).thenReturn(heroes);
+    Map<String, HeroesAbilityConstant> kits = heroAbilities();
+    when(managers.getHeroAbilitiesMap()).thenReturn(kits);
+    Map<String, AbilityIdsConstant> ids = abilityIds(constants);
+    when(managers.getAbilityConstantMap()).thenReturn(ids);
+    Map<String, AbilityConstant> abilities = abilityConstants();
+    when(managers.getAllAbilityConstants()).thenReturn(abilities);
+    SkillNameIndex skillNames = new SkillNameIndex(managers, name -> name);
+    HeroSkillLookup lookup = new HeroSkillLookup(managers, skillNames);
+    Map<Long, String> skills =
+        lookup.read().all().stream()
+            .collect(Collectors.toMap(id -> id, id -> skillNames.internalName(id).orElseThrow()));
+    assertThat(skills.values()).containsAll(NAMES.values());
+    Map<String, byte[]> icons = new HashMap<>();
+    download(skills, abilities).forEach((id, png) -> icons.put(skills.get(id), png));
+    SkillIconImages images = mock(SkillIconImages.class);
+    when(images.ability(anyString()))
+        .thenAnswer(call -> Optional.ofNullable(icons.get(call.<String>getArgument(0))));
+    AbilityIconLibrary library = new AbilityIconLibrary(lookup, skillNames, images);
+    library.load();
+    TextDetector detector = bytes -> new DetectedText(0, 0, List.of());
+    DraftScreenReader reader =
+        new DraftScreenReader(library, lookup, detector, mock(PlayerRepo.class));
+    System.out.println(
+        "Application icons: " + library.signatures().size() + " of " + skills.size() + " skills");
+    assertThat(library.ready()).isTrue();
+
+    BufferedImage original = ImageIO.read(SCREENSHOT.toFile());
+    List<PoolCell> expected = read(original).pool();
+    for (BufferedImage variant :
+        List.of(original, asJpeg(original, 0.6f), scaled(original, 2560, 1440))) {
+      long start = System.nanoTime();
+      Result result = reader.read(png(variant), List.of());
+      System.out.println(
+          "Read in " + Duration.ofNanos(System.nanoTime() - start).toMillis() + " ms: " + result);
+      assertThat(result).isInstanceOf(DraftScreenReader.Read.class);
+      DraftState state = ((DraftScreenReader.Read) result).state();
+      assertThat(state.pool()).isEqualTo(expected);
+      assertThat(state.firstTurn()).isEqualTo(Side.DIRE);
+      assertThat(state.players())
+          .extracting(DraftState.Player::side)
+          .containsExactly(
+              Side.DIRE,
+              Side.DIRE,
+              Side.DIRE,
+              Side.DIRE,
+              Side.DIRE,
+              Side.RADIANT,
+              Side.RADIANT,
+              Side.RADIANT,
+              Side.RADIANT,
+              Side.RADIANT);
+    }
+  }
+
+  private static Map<String, AbilityConstant> abilityConstants() throws IOException {
+    return JSON.readValue(
+        FIXTURES.resolve("replays/constants-abilities.json").toFile(), new TypeReference<>() {});
+  }
+
+  /** By id, as the application stores them: one entry for each id of a key that names several. */
+  private static Map<String, AbilityIdsConstant> abilityIds(Path constants) throws IOException {
+    Map<String, String> names =
+        JSON.readValue(
+            constants.resolve("constants-ability-ids.json").toFile(), new TypeReference<>() {});
+    Map<String, AbilityIdsConstant> ids = new HashMap<>();
+    names.forEach(
+        (key, name) -> {
+          for (String id : key.split(",")) {
+            ids.put(id.strip(), new AbilityIdsConstant(Long.parseLong(id.strip()), name));
+          }
+        });
+    return ids;
+  }
+
+  private static byte[] png(BufferedImage image) throws IOException {
+    ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+    ImageIO.write(image, "png", bytes);
+    return bytes.toByteArray();
   }
 
   private static void assertSamePoolAsOriginal(Reading reading) throws IOException {
@@ -273,31 +376,33 @@ class DraftBoardFixtureTest {
   }
 
   private static void findUltimates() throws Exception {
-    Path cached = DRAFT.resolve("hero-abilities.json");
-    byte[] bytes;
-    try (var client = HttpClient.newBuilder().connectTimeout(DOWNLOAD_LIMIT).build()) {
-      bytes = cachedDownload(client, cached, HERO_ABILITIES_URL).orElseThrow();
-    }
-    Map<String, HeroesAbilityConstant> kits = JSON.readValue(bytes, new TypeReference<>() {});
-    Set<String> ultimateNames =
-        kits.values().stream()
-            .filter(kit -> kit.getAbilities().size() > ULTIMATE_POSITION)
-            .map(kit -> kit.getAbilities().get(ULTIMATE_POSITION))
-            .collect(Collectors.toSet());
+    Map<String, HeroesAbilityConstant> kits = heroAbilities();
+    Set<String> ultimateNames = HeroSkillLookup.ultimateNames(kits.values());
     NAMES.forEach(
         (id, name) -> {
-          if (ultimateNames.contains(name) || ULTIMATE_ELSEWHERE.equals(name)) {
+          if (ultimateNames.contains(name)) {
             ULTIMATES.add(id);
           }
         });
   }
 
-  private static void download(Map<String, AbilityConstant> abilities) throws Exception {
+  private static Map<String, HeroesAbilityConstant> heroAbilities() throws Exception {
+    Path cached = DRAFT.resolve("hero-abilities.json");
+    try (var client = HttpClient.newBuilder().connectTimeout(DOWNLOAD_LIMIT).build()) {
+      byte[] bytes = cachedDownload(client, cached, HERO_ABILITIES_URL).orElseThrow();
+      return JSON.readValue(bytes, new TypeReference<>() {});
+    }
+  }
+
+  /** The icons of the skills at the size the application keeps them, as PNG files. */
+  private static Map<Long, byte[]> download(
+      Map<Long, String> skills, Map<String, AbilityConstant> abilities) throws Exception {
     Path directory = Files.createDirectories(DRAFT.resolve("icons"));
     Map<Long, Future<Optional<byte[]>>> pending = new LinkedHashMap<>();
+    Map<Long, byte[]> icons = new LinkedHashMap<>();
     try (var client = HttpClient.newBuilder().connectTimeout(DOWNLOAD_LIMIT).build();
         var pool = Executors.newFixedThreadPool(DOWNLOADS)) {
-      NAMES.forEach(
+      skills.forEach(
           (id, name) ->
               pending.put(
                   id,
@@ -312,18 +417,12 @@ class DraftBoardFixtureTest {
                       })));
       for (Map.Entry<Long, Future<Optional<byte[]>>> entry : pending.entrySet()) {
         Optional<byte[]> bytes = entry.getValue().get();
-        if (bytes.isEmpty()) {
-          continue;
+        if (bytes.isPresent()) {
+          icons.put(entry.getKey(), IconImages.toSquarePng(bytes.get(), SkillIconImages.SIZE_PX));
         }
-        // The same size as the icons the application keeps.
-        BufferedImage icon =
-            ImageIO.read(
-                new ByteArrayInputStream(
-                    IconImages.toSquarePng(bytes.get(), SkillIconImages.SIZE_PX)));
-        ICONS.put(entry.getKey(), icon);
-        IconSignature.of(icon).ifPresent(signature -> SIGNATURES.put(entry.getKey(), signature));
       }
     }
+    return icons;
   }
 
   private static Optional<byte[]> icon(HttpClient client, Path cached, AbilityConstant ability)

@@ -33,7 +33,7 @@ public final class DraftScreenLayout {
     {720, 809, 901, 1021, 1111, 1203}
   };
 
-  private static final int PLAYER_ROWS = 5;
+  static final int PLAYER_ROWS = 5;
   private static final int PLAYER_ROW_PITCH = 168;
   private static final int SLOT_SIZE = 54;
   private static final int SLOT_Y = 264;
