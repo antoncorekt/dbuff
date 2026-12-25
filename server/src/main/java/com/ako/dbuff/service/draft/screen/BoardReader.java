@@ -62,14 +62,12 @@ public final class BoardReader {
     Long[] groupHeroes = groupHeroes(regularIds, heroSkills);
     List<Long> ultimateIds = onceOnly(ultimates, seen);
     Set<Long> onBoard = Stream.of(groupHeroes).filter(Objects::nonNull).collect(Collectors.toSet());
-    boolean allGroupsKnown = onBoard.size() == groupHeroes.length;
+    int unreadGroups = groupHeroes.length - onBoard.size();
     // A filler can be told from a misread only when every hero of the board is known.
     boolean allHeroesKnown =
-        allGroupsKnown
-            || ultimateIds.size() == groupHeroes.length
-                && ultimateIds.stream().allMatch(Objects::nonNull);
+        unreadGroups == 0 || distinctOwners(ultimateIds, heroSkills) == groupHeroes.length;
     List<PoolCell> pool = new ArrayList<>();
-    pool.addAll(ultimateCells(ultimateIds, onBoard, allGroupsKnown, heroSkills));
+    pool.addAll(ultimateCells(ultimateIds, onBoard, unreadGroups, heroSkills));
     Set<Long> boardHeroes = new HashSet<>(onBoard);
     ultimates.forEach(match -> boardHeroes.addAll(owners(certainSkill(match), heroSkills)));
     for (int i = 0; i < regularIds.size(); i++) {
@@ -139,20 +137,35 @@ public final class BoardReader {
     return kept;
   }
 
+  /** How many heroes the skills name, counting only skills that belong to one hero. */
+  private static long distinctOwners(List<Long> ids, Map<Long, Set<Long>> heroSkills) {
+    return ids.stream()
+        .map(id -> owners(id, heroSkills))
+        .filter(owners -> owners.size() == 1)
+        .distinct()
+        .count();
+  }
+
   private static List<PoolCell> ultimateCells(
-      List<Long> ids, Set<Long> onBoard, boolean allGroupsKnown, Map<Long, Set<Long>> heroSkills) {
+      List<Long> ids, Set<Long> onBoard, int unreadGroups, Map<Long, Set<Long>> heroSkills) {
     List<Long> heroes = new ArrayList<>();
     for (Long id : ids) {
       List<Long> owners = owners(id, heroSkills);
       List<Long> listed = owners.stream().filter(onBoard::contains).toList();
       // While a group is unread, its hero may be the owner of an ultimate.
-      List<Long> possible = listed.isEmpty() && !allGroupsKnown ? owners : listed;
+      List<Long> possible = listed.isEmpty() && unreadGroups > 0 ? owners : listed;
       heroes.add(possible.size() == 1 ? possible.getFirst() : null);
     }
+    // More heroes without a group than unread groups: some of them are misreads.
+    long strays =
+        heroes.stream().filter(hero -> hero != null && !onBoard.contains(hero)).distinct().count();
     List<PoolCell> cells = new ArrayList<>();
     for (int i = 0; i < ids.size(); i++) {
       Long hero = heroes.get(i);
-      boolean fits = hero != null && heroes.indexOf(hero) == heroes.lastIndexOf(hero);
+      boolean fits =
+          hero != null
+              && heroes.indexOf(hero) == heroes.lastIndexOf(hero)
+              && (onBoard.contains(hero) || strays <= unreadGroups);
       Cell cell = new Cell(true, i);
       cells.add(fits ? new Recognised(cell, ids.get(i), hero) : new Unrecognised(cell));
     }

@@ -298,12 +298,18 @@ class DraftBoardFixtureTest {
     if (ability == null || ability.getImg() == null) {
       return Optional.empty();
     }
-    HttpResponse<byte[]> response =
-        client
-            .sendAsync(
-                HttpRequest.newBuilder(URI.create(CDN + ability.getImg())).build(),
-                HttpResponse.BodyHandlers.ofByteArray())
-            .get(DOWNLOAD_LIMIT.toMillis(), TimeUnit.MILLISECONDS);
+    var exchange =
+        client.sendAsync(
+            HttpRequest.newBuilder(URI.create(CDN + ability.getImg())).build(),
+            HttpResponse.BodyHandlers.ofByteArray());
+    HttpResponse<byte[]> response;
+    try {
+      response = exchange.get(DOWNLOAD_LIMIT.toMillis(), TimeUnit.MILLISECONDS);
+    } catch (TimeoutException e) {
+      // Closing the client would otherwise wait for the stalled exchange.
+      exchange.cancel(true);
+      throw e;
+    }
     if (response.statusCode() != 200) {
       return Optional.empty();
     }
