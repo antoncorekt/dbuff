@@ -165,6 +165,13 @@ class DraftScreenReaderTest {
   }
 
   @Test
+  void refuses_a_picture_higher_than_an_8k_screen() {
+    assertRefused(
+        DrawnIcons.png(new BufferedImage(7696, 4329, BufferedImage.TYPE_BYTE_BINARY)),
+        Refusal.UNSUPPORTED_SHAPE);
+  }
+
+  @Test
   void refuses_a_picture_without_the_turn_strip() {
     BufferedImage screen = draftScreen(0);
     Box tile = layout.firstTurnTile();

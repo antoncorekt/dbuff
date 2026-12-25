@@ -16,7 +16,6 @@ final class FirstSideReader {
   private static final int LEAD = 2;
   // The avatar inside a tile has colours of its own, so only the edge of the box is looked at.
   private static final double BORDER_PART = 0.15;
-  private static final int PLAYER_ROWS = 5;
 
   private FirstSideReader() {}
 
@@ -39,7 +38,7 @@ final class FirstSideReader {
   static Optional<Side> ofColumn(
       BufferedImage screenshot, DraftScreenLayout layout, Column column) {
     Tally tally =
-        IntStream.range(0, PLAYER_ROWS)
+        IntStream.range(0, DraftScreenLayout.PLAYER_ROWS)
             .mapToObj(row -> count(screenshot, layout.heroStatusLine(column, row), null))
             .reduce(new Tally(0, 0), Tally::plus);
     return tally.side(layout.heroStatusLine(column, 0).height());

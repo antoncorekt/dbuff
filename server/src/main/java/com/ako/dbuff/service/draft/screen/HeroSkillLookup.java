@@ -5,6 +5,7 @@ import com.ako.dbuff.service.constant.data.AbilityConstant;
 import com.ako.dbuff.service.constant.data.HeroConstant;
 import com.ako.dbuff.service.constant.data.HeroesAbilityConstant;
 import com.ako.dbuff.service.discord.command.SkillNameIndex;
+import com.ako.dbuff.service.replay.analysis.role.SkillFunctions;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -27,8 +28,6 @@ public class HeroSkillLookup {
   // Ogre Magi's list is one longer before it.
   private static final String ULTIMATE_ELSEWHERE = "ogre_magi_multicast";
   // Invoker's and Kez's lists name the skills of a normal game; a draft has these variants.
-  private static final String DRAFT_SUFFIX = "_ad";
-  private static final String HIDDEN_BEHAVIOR = "Hidden";
 
   private final ConstantsManagers constants;
   private final SkillNameIndex skillNames;
@@ -56,7 +55,9 @@ public class HeroSkillLookup {
               for (long listed : skillNames.skillsOfHero(hero)) {
                 String name = skillNames.internalName(listed).orElseThrow();
                 String drafted =
-                    allNames.contains(name + DRAFT_SUFFIX) ? name + DRAFT_SUFFIX : name;
+                    allNames.contains(name + SkillFunctions.AD_SUFFIX)
+                        ? name + SkillFunctions.AD_SUFFIX
+                        : name;
                 if (isOnBoards(abilities.get(drafted))) {
                   long id = drafted.equals(name) ? listed : skillNames.resolve(drafted).getFirst();
                   skills.add(id);
@@ -74,7 +75,8 @@ public class HeroSkillLookup {
   private static boolean isOnBoards(AbilityConstant ability) {
     return ability == null
         || !Boolean.TRUE.equals(ability.getIs_innate())
-            && (ability.getBehavior() == null || !ability.getBehavior().contains(HIDDEN_BEHAVIOR));
+            && (ability.getBehavior() == null
+                || !ability.getBehavior().contains(SkillFunctions.HIDDEN));
   }
 
   /** The internal names of the ultimates. The lists must be as stored, unknown names included. */

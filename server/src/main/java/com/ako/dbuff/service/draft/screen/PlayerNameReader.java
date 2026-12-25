@@ -10,8 +10,9 @@ import java.util.stream.Collectors;
 
 /** Takes the name of a player from the words that lie in the name line of the player's place. */
 final class PlayerNameReader {
-  // A clan tag; one of its brackets may be unread or outside the line.
-  private static final Pattern CLAN_TAG = Pattern.compile("\\[[^\\]]*\\]?");
+  private static final Pattern CLAN_TAG = Pattern.compile("\\[[^\\]]*\\]");
+  // The closing bracket may be unread; the name can follow, so only the next word goes.
+  private static final Pattern UNCLOSED_TAG = Pattern.compile("\\[\\s*\\S*");
   private static final Pattern STRAY_BRACKET = Pattern.compile("\\]");
   // Single marks read off the avatar beside the name.
   private static final Pattern EDGE_MARKS =
@@ -49,8 +50,10 @@ final class PlayerNameReader {
         && y < line.y() + line.height();
   }
 
-  private static Optional<String> clean(String raw) {
+  /** The name without clan tags and stray marks, empty when nothing readable is left. */
+  static Optional<String> clean(String raw) {
     String name = CLAN_TAG.matcher(raw).replaceAll(" ");
+    name = UNCLOSED_TAG.matcher(name).replaceAll(" ");
     name = STRAY_BRACKET.matcher(name).replaceAll(" ");
     name = SPACES.matcher(name).replaceAll(" ").strip();
     name = EDGE_MARKS.matcher(name).replaceAll("");

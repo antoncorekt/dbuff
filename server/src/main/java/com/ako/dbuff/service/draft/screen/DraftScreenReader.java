@@ -33,7 +33,6 @@ public class DraftScreenReader {
   private static final int FEWEST_SKILLS = 40;
   // An 8K screen; a picture that claims to be larger is not decoded.
   private static final int LARGEST_HEIGHT = 4320;
-  private static final int PLAYER_ROWS = 5;
 
   private final AbilityIconLibrary icons;
   private final HeroSkillLookup lookup;
@@ -166,7 +165,7 @@ public class DraftScreenReader {
       Collection<Long> focusPlayerIds) {
     List<String> names = new ArrayList<>();
     for (Column column : Column.values()) {
-      for (int row = 0; row < PLAYER_ROWS; row++) {
+      for (int row = 0; row < DraftScreenLayout.PLAYER_ROWS; row++) {
         names.add(
             PlayerNameReader.read(
                     text, layout, screenshot.getWidth(), screenshot.getHeight(), column, row)
@@ -181,8 +180,8 @@ public class DraftScreenReader {
       OptionalLong account = accounts.get(i);
       ten.add(
           new DraftState.Player(
-              i < PLAYER_ROWS ? sides.left() : sides.right(),
-              i % PLAYER_ROWS,
+              i < DraftScreenLayout.PLAYER_ROWS ? sides.left() : sides.right(),
+              i % DraftScreenLayout.PLAYER_ROWS,
               names.get(i),
               account.isPresent() ? account.getAsLong() : null,
               List.of(),

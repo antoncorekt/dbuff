@@ -64,6 +64,20 @@ class PlayerNameReaderTest {
   }
 
   @Test
+  void keeps_the_name_after_a_tag_with_an_unread_closing_bracket() {
+    assertThat(read(Column.LEFT, 0, word("[GD2L", 300, 184), word("Professor", 370, 190)))
+        .contains("Professor");
+    assertThat(
+            read(
+                Column.LEFT,
+                0,
+                word("[", 290, 184),
+                word("GD2L", 305, 184),
+                word("Professor", 370, 190)))
+        .contains("Professor");
+  }
+
+  @Test
   void drops_single_marks_beside_the_name() {
     assertThat(
             read(

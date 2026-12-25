@@ -61,7 +61,9 @@ final class FocusPlayerMatcher {
             .filter(player -> player.getId() != null && player.getName() != null)
             .flatMap(
                 player -> {
-                  String known = normalised(player.getName());
+                  // A stored name can carry a tag too, which the name off the screen has lost.
+                  String known =
+                      normalised(PlayerNameReader.clean(player.getName()).orElse(player.getName()));
                   int distance = TextSimilarity.editDistance(read, known);
                   boolean close =
                       distance == 0

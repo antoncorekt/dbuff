@@ -30,6 +30,12 @@ class FocusPlayerMatcherTest {
   }
 
   @Test
+  void ignores_a_tag_in_the_stored_name() {
+    assertThat(match(List.of("TERMIT"), player(1, "[RU] Termit")))
+        .containsExactly(OptionalLong.of(1));
+  }
+
+  @Test
   void matches_a_name_two_letters_off() {
     assertThat(match(List.of("Profesxr"), player(1, "Professor")))
         .containsExactly(OptionalLong.of(1));

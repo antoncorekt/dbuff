@@ -28,6 +28,7 @@ public class AbilityIconLibrary {
   private static final int AT_ONCE = 8;
   private static final Duration LOAD_LIMIT = Duration.ofSeconds(90);
   private static final int READY_PERCENT = 95;
+  private static final int LOGGED_IDS = 20;
 
   private final HeroSkillLookup lookup;
   private final SkillNameIndex skillNames;
@@ -75,13 +76,15 @@ public class AbilityIconLibrary {
       return;
     }
     run(downloads);
-    long missing = wanted.stream().filter(id -> !signatures.containsKey(id)).count();
-    if (missing > 0) {
+    List<Long> missing =
+        wanted.stream().filter(id -> !signatures.containsKey(id)).sorted().toList();
+    if (!missing.isEmpty()) {
       log.warn(
-          "{} of {} skill icons are missing; those skills are not recognised until a later load"
-              + " gets them",
-          missing,
-          wanted.size());
+          "{} of {} skill icons are missing, first skill ids {}; those skills are not recognised"
+              + " until a later load gets them",
+          missing.size(),
+          wanted.size(),
+          missing.stream().limit(LOGGED_IDS).toList());
     }
   }
 

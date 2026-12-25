@@ -151,9 +151,8 @@ class DraftBoardFixtureTest {
   }
 
   /**
-   * The skills and icons as the application takes them from the constants: every skill of every
-   * hero, innates and sub-skills included, which is more than the Windrun figures list. Only the
-   * words and the database are left out.
+   * The skills and icons as the application takes them from the constants, which is more than the
+   * Windrun figures list. Only the words and the database are left out.
    */
   @Test
   void reads_it_with_the_skills_of_the_application() throws Exception {
