@@ -132,7 +132,9 @@ class DraftAdviceWordingTest {
   @Test
   void advice_noFocusPlayerOnScreen_isOneLineAndTheRestStays() {
     List<String> messages =
-        messages(state(pool, null, null), new DraftAdvice(List.of(), List.of()));
+        messages(
+            state(pool, null, null),
+            new DraftAdvice(List.of(), List.of(new Pick.Skill(101, false))));
 
     assertThat(messages).hasSize(3);
     assertThat(messages.getFirst())
@@ -175,7 +177,8 @@ class DraftAdviceWordingTest {
     List<String> messages =
         messages(
             state(pool, "Anton", ANTON),
-            new DraftAdvice(List.of(), List.of(new Pick.Skill(101, false))));
+            new DraftAdvice(
+                advice(null, List.of()).players(), List.of(new Pick.Skill(101, false))));
 
     assertThat(messages.get(2))
         .isEqualTo(

@@ -138,6 +138,16 @@ class DraftAdviceServiceTest {
   }
 
   @Test
+  void iconsReady_stillAsksForTheMissingOnes() {
+    Mockito.when(loader.load(state))
+        .thenReturn(new DraftFiguresLoader.Unavailable(DraftFiguresLoader.Missing.NO_DUMP));
+
+    service.advise("i", IMAGE);
+
+    Mockito.verify(warmUp).loadInBackground();
+  }
+
+  @Test
   void noDump_givesItsLineAndKeepsTheNames() {
     Mockito.when(loader.load(state))
         .thenReturn(new DraftFiguresLoader.Unavailable(DraftFiguresLoader.Missing.NO_DUMP));

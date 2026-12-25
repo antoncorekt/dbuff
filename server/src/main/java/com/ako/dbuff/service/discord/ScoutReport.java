@@ -3,6 +3,7 @@ package com.ako.dbuff.service.discord;
 import com.ako.dbuff.resources.model.ExternalPlayerStatisticResponse;
 import com.ako.dbuff.service.discord.command.AsyncReply;
 import com.ako.dbuff.service.draft.DraftAdviceService;
+import com.ako.dbuff.service.draft.report.DraftAdviceWording;
 import com.ako.dbuff.service.ranking.ScoreboardStatisticService;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
@@ -24,10 +25,7 @@ public class ScoutReport {
     List<ExternalPlayerStatisticResponse> opponents =
         advice
             .read()
-            .map(
-                read ->
-                    scoreboardStatisticService.getStatisticsForNames(
-                        read.focusPlayerIds(), read.opponents()))
+            .map(this::scout)
             .orElseGet(
                 () -> scoreboardStatisticService.getStatisticsForInstance(instanceId, image));
     if (opponents.isEmpty()) {
@@ -37,5 +35,14 @@ public class ScoutReport {
 
     reply.post("Found **" + opponents.size() + "** opponents:");
     opponents.forEach(opponent -> reply.postLines(formatter.formatPlayer(opponent)));
+  }
+
+  private List<ExternalPlayerStatisticResponse> scout(DraftAdviceService.Scouting read) {
+    List<ExternalPlayerStatisticResponse> opponents =
+        scoreboardStatisticService.getStatisticsForNames(read.focusPlayerIds(), read.opponents());
+    // Looked up by the name as read, shown so that it cannot ping anyone.
+    opponents.forEach(
+        opponent -> opponent.setPlayerName(DraftAdviceWording.escape(opponent.getPlayerName())));
+    return opponents;
   }
 }

@@ -64,9 +64,10 @@ public class DraftAdviceService {
   }
 
   private Advice advise(String instanceId, DbufInstanceConfigDomain instance, byte[] image) {
+    // Asks only for what is missing, so an icon that failed once does not stay missing.
+    warmUp.loadInBackground();
     if (!icons.ready()) {
       log.warn("No draft advice for instance {}: the skill icons are not loaded", instanceId);
-      warmUp.loadInBackground();
       return notRead(wording.iconsNotReady());
     }
     return switch (reader.read(image, instance.getPlayerIds())) {

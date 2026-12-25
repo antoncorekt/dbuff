@@ -88,7 +88,8 @@ public class DraftAdviceWording {
     messages.add(advice(state, advice, focus));
     messages.add(players(state));
     messages.add(pool(state, figures, snapshot));
-    if (!advice.threats().isEmpty()) {
+    // Without a plan there is nothing that leaves a skill to others.
+    if (!advice.players().isEmpty() && !advice.threats().isEmpty()) {
       messages.add(threats(advice.threats(), figures));
     }
     return messages;
@@ -279,7 +280,7 @@ public class DraftAdviceWording {
   }
 
   /** A name read off a screen or typed by a person, so that Discord takes it as plain text. */
-  private static String escape(String name) {
+  public static String escape(String name) {
     String plain = CONTROL.matcher(name).replaceAll(" ");
     if (plain.codePointCount(0, plain.length()) > LONGEST_NAME) {
       plain = plain.substring(0, plain.offsetByCodePoints(0, LONGEST_NAME)) + "…";

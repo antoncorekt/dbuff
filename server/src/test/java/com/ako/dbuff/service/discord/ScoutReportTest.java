@@ -127,6 +127,26 @@ class ScoutReportTest {
         .getStatisticsForInstance(Mockito.any(), Mockito.any());
   }
 
+  @Test
+  void post_draftRead_opponentNamesCannotPing() {
+    switchOn();
+    Mockito.when(reader.read(IMAGE, Set.of()))
+        .thenReturn(
+            new DraftScreenReader.Read(
+                new DraftState(List.of(), List.of(), DraftState.Side.RADIANT)));
+    Mockito.when(loader.load(Mockito.any()))
+        .thenReturn(new DraftFiguresLoader.Unavailable(DraftFiguresLoader.Missing.NO_DUMP));
+    Mockito.when(scoreboardStatisticService.getStatisticsForNames(Set.of(), List.of()))
+        .thenReturn(List.of(opponent("@everyone")));
+    Mockito.when(formatter.formatPlayer(Mockito.any()))
+        .thenAnswer(
+            call -> List.of(call.<ExternalPlayerStatisticResponse>getArgument(0).getPlayerName()));
+
+    report.post(reply, "instance-1", IMAGE);
+
+    assertThat(posts.getLast()).isEqualTo("@\u200Beveryone");
+  }
+
   @ParameterizedTest
   @EnumSource(DraftScreenReader.Refusal.class)
   void post_refusedScreen_saysWhyAndScoutsAsBefore(DraftScreenReader.Refusal refusal) {
