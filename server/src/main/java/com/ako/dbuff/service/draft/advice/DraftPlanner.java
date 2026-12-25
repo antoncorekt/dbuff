@@ -13,7 +13,6 @@ import com.ako.dbuff.service.draft.advice.DraftAdvice.Reason;
 import com.ako.dbuff.service.draft.advice.TurnOrder.Seat;
 import com.ako.dbuff.service.windrun.GlobalSkillStat;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -37,11 +36,15 @@ import java.util.Set;
 public final class DraftPlanner {
   private static final int ALTERNATIVES = 2;
   private static final int THREATS = 5;
-  private static final int REGULAR_SKILLS = 3;
+  private static final int ULTIMATE_SKILLS = 1;
+  private static final int HEROES = 1;
+  private static final int REGULAR_SKILLS = TurnOrder.ROUNDS - ULTIMATE_SKILLS - HEROES;
   // A pair or a personal record is named as the reason from one percentage point on.
   private static final double NOTABLE = 0.01;
   // Totals are compared to nine places: the same figures added in another order are one total.
   private static final double TOTAL_SCALE = 1e9;
+  // More than any difference of gains: a turn left unused is worse than any pick.
+  private static final double FILLED_TURN = 100;
   private static final int NONE = -1;
 
   private DraftPlanner() {}
@@ -129,8 +132,8 @@ public final class DraftPlanner {
 
   private enum Kind {
     REGULAR(REGULAR_SKILLS),
-    ULTIMATE(1),
-    HERO(1);
+    ULTIMATE(ULTIMATE_SKILLS),
+    HERO(HEROES);
 
     private final int perPlayer;
 
@@ -148,9 +151,6 @@ public final class DraftPlanner {
 
   /** What changes while a draft is played out: what is taken and what each player holds. */
   private static final class Board {
-    private static final int MOST_HELD =
-        Arrays.stream(Kind.values()).mapToInt(k -> k.perPlayer).sum();
-
     private final Kind[] kinds;
     private final boolean[] taken;
     private final int[][] held;
@@ -160,7 +160,7 @@ public final class DraftPlanner {
     Board(Kind[] kinds, int players) {
       this.kinds = kinds;
       taken = new boolean[kinds.length];
-      held = new int[players][MOST_HELD];
+      held = new int[players][TurnOrder.ROUNDS];
       heldCount = new int[players];
       kindCount = new int[players][Kind.values().length];
     }
@@ -192,7 +192,7 @@ public final class DraftPlanner {
       }
       taken[pick] = true;
       // A screenshot read wrongly can give a player more than a draft allows.
-      if (heldCount[player] < MOST_HELD) {
+      if (heldCount[player] < TurnOrder.ROUNDS) {
         held[player][heldCount[player]++] = pick;
       }
       kindCount[player][kinds[pick].ordinal()]++;
@@ -301,11 +301,7 @@ public final class DraftPlanner {
     }
 
     private static Double position(DraftFigures figures, Pick pick) {
-      GlobalSkillStat stat =
-          switch (pick) {
-            case Pick.Skill skill -> figures.skills().get(skill.skillId());
-            case Pick.Hero hero -> figures.heroes().get(hero.heroId());
-          };
+      GlobalSkillStat stat = figures.stat(pick);
       return stat == null ? null : stat.avgPickPosition();
     }
 
@@ -383,7 +379,7 @@ public final class DraftPlanner {
         if (isFocus(player)) {
           int pick = focusPick(on, player, NONE);
           if (pick != NONE) {
-            total += gain(on, player, pick);
+            total += FILLED_TURN + gain(on, player, pick);
             on.take(player, pick);
           }
         } else {
@@ -413,7 +409,8 @@ public final class DraftPlanner {
         return false;
       }
       Board ahead = on.copy();
-      for (int between = turn + 1; between < next.getAsInt(); between++) {
+      // From this turn: the player takes something else now.
+      for (int between = turn; between < next.getAsInt(); between++) {
         int player = playerAt(TurnOrder.seat(between, firstTurn));
         if (isFocus(player)) {
           // A team mate who follows the plan leaves it to this player.

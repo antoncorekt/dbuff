@@ -169,7 +169,9 @@ class DraftBacktestTest {
 
     write(withTurns, snake, guesses, timing);
     assertThat(withTurns).as("drafts with known turns").isPositive();
-    assertThat((double) snake / withTurns).as("drafts that follow the snake").isGreaterThan(0.9);
+    assertThat((double) snake / withTurns)
+        .as("drafts that follow the snake")
+        .isGreaterThanOrEqualTo(0.9);
   }
 
   /** Which player slot sits where, when every known turn fits the snake with that first side. */

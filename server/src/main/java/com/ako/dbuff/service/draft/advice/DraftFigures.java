@@ -1,5 +1,6 @@
 package com.ako.dbuff.service.draft.advice;
 
+import com.ako.dbuff.service.draft.advice.DraftAdvice.Pick;
 import com.ako.dbuff.service.replay.analysis.skillstat.SkillCounts;
 import com.ako.dbuff.service.replay.analysis.skillstat.SkillPair;
 import com.ako.dbuff.service.windrun.GlobalSkillStat;
@@ -25,5 +26,13 @@ public record DraftFigures(
     pairs = Map.copyOf(pairs);
     heroSkills = Map.copyOf(heroSkills);
     playerSkills = Map.copyOf(playerSkills);
+  }
+
+  /** The global figures of the skill or hero; null when the dump does not have it. */
+  GlobalSkillStat stat(Pick pick) {
+    return switch (pick) {
+      case Pick.Skill skill -> skills.get(skill.skillId());
+      case Pick.Hero hero -> heroes.get(hero.heroId());
+    };
   }
 }

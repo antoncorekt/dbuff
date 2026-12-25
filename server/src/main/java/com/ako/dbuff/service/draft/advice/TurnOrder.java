@@ -11,7 +11,7 @@ import java.util.OptionalInt;
 public final class TurnOrder {
   private static final int SIDES = Side.values().length;
   private static final int SEATS = 10;
-  private static final int ROUNDS = 5;
+  static final int ROUNDS = 5;
   public static final int TURNS = SEATS * ROUNDS;
 
   /** A player's place: the side's column and the row in it. */

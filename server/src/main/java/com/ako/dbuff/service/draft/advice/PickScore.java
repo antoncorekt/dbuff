@@ -27,11 +27,7 @@ public final class PickScore {
 
   /** Wins over games in the dump; one half for what the dump does not have. */
   public double globalRate(Pick pick) {
-    GlobalSkillStat stat =
-        switch (pick) {
-          case Pick.Skill skill -> figures.skills().get(skill.skillId());
-          case Pick.Hero hero -> figures.heroes().get(hero.heroId());
-        };
+    GlobalSkillStat stat = figures.stat(pick);
     return stat == null || stat.games() == 0 ? EVEN : (double) stat.wins() / stat.games();
   }
 

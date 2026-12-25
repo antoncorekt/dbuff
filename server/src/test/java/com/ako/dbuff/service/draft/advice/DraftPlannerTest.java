@@ -127,6 +127,67 @@ class DraftPlannerTest {
   }
 
   @Test
+  void a_team_mate_who_follows_the_plan_leaves_the_pick_to_this_player() {
+    focus.put(FIRST, 1L);
+    focus.put(new Seat(Side.DIRE, 0), 2L);
+    regular(1, 0.60, 2);
+    fillers(30);
+
+    NextPick next = plan().players().getFirst().next();
+
+    assertThat(next.pick()).isEqualTo(skill(1));
+    assertThat(next.reason()).isEqualTo(Reason.GONE_BEFORE_NEXT_TURN);
+  }
+
+  @Test
+  void the_others_take_a_skill_without_a_pick_position_last() {
+    pool.add(new Recognised(new Cell(false, 0), 1, 900));
+    skills.put(1L, new GlobalSkillStat(1, null, 1000, 600));
+    regular(2, 0.50, 90);
+    DraftFigures figures = new DraftFigures(skills, heroes, pairs, Map.of(), players);
+
+    assertThat(DraftPlanner.takenByOthers(state(), figures, 1, 2)).containsExactly(skill(2));
+  }
+
+  @Test
+  void a_player_read_with_more_picks_than_a_draft_allows_still_gets_a_plan() {
+    fullPool();
+    focus.put(FIRST, 1L);
+    held.put(FIRST, List.of(9001L, 9002L, 9003L, 9004L, 9005L, 9006L));
+
+    List<Pick> picks = allPicks(plan().players().getFirst());
+
+    assertThat(picks).singleElement().isInstanceOf(Pick.Hero.class);
+  }
+
+  @Test
+  void a_skill_is_gone_when_only_the_players_other_pick_would_have_saved_it() {
+    focus.put(FIRST, 1L);
+    // Eighteen others pick before turn 20, and eighteen fillers come before this skill.
+    regular(1, 0.60, 27.5);
+    fillers(30);
+
+    NextPick next = plan().players().getFirst().next();
+
+    assertThat(next.pick()).isEqualTo(skill(1));
+    assertThat(next.reason()).isEqualTo(Reason.GONE_BEFORE_NEXT_TURN);
+  }
+
+  @Test
+  void a_weak_ultimate_is_taken_rather_than_left_until_none_is_free() {
+    focus.put(FIRST, 1L);
+    ultimate(101, 1, 0.40, 90, 0.56);
+    regular(1, 0.60, 80);
+    regular(2, 0.60, 81);
+    regular(3, 0.60, 82);
+    fillers(30);
+
+    PlayerPlan plan = plan().players().getFirst();
+
+    assertThat(allPicks(plan)).contains(new Pick.Skill(101, true));
+  }
+
+  @Test
   void the_strongest_is_the_reason_when_nothing_else_is() {
     focus.put(FIRST, 1L);
     regular(1, 0.60, 80);
