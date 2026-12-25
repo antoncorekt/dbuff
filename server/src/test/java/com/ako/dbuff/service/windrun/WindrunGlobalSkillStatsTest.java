@@ -98,6 +98,18 @@ class WindrunGlobalSkillStatsTest {
     assertThat(reader.bestPartners(1, 0)).isEmpty();
   }
 
+  @Test
+  void pickPositionIsMappedAndStaysNullWhenUnknown() {
+    WindrunStatDomain known = stat(SkillStatKind.SKILL, 5000, null, 900, 500);
+    known.setAvgPickPosition(4.1);
+    when(stats.findByKind(SkillStatKind.SKILL))
+        .thenReturn(List.of(known, stat(SkillStatKind.SKILL, 5001, null, 100, 50)));
+
+    assertThat(reader.all(SkillStatKind.SKILL))
+        .extracting(GlobalSkillStat::avgPickPosition)
+        .containsExactly(4.1, null);
+  }
+
   private static WindrunStatDomain stat(
       SkillStatKind kind, long first, Long second, long games, long wins) {
     return WindrunStatDomain.builder()
