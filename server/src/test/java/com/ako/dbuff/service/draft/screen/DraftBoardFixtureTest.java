@@ -1,6 +1,7 @@
 package com.ako.dbuff.service.draft.screen;
 
 import com.ako.dbuff.service.constant.data.AbilityConstant;
+import com.ako.dbuff.service.constant.data.HeroesAbilityConstant;
 import com.ako.dbuff.service.discord.icon.IconImages;
 import com.ako.dbuff.service.draft.DraftState.PoolCell;
 import com.ako.dbuff.service.draft.DraftState.Recognised;
@@ -63,12 +64,17 @@ class DraftBoardFixtureTest {
   private static final Path DRAFT = FIXTURES.resolve("draft");
   private static final Path SCREENSHOT = DRAFT.resolve("pre-1.png");
   private static final String CDN = "https://cdn.cloudflare.steamstatic.com";
+  private static final String HERO_ABILITIES_URL =
+      "https://api.opendota.com/api/constants/hero_abilities";
+  // The place of the ultimate in a hero's ability list.
+  private static final int ULTIMATE_POSITION = 5;
   private static final int DOWNLOADS = 8;
   private static final Duration DOWNLOAD_LIMIT = Duration.ofSeconds(20);
   private static final ObjectMapper JSON =
       new ObjectMapper().disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES);
 
   private static final Map<Long, Set<Long>> HERO_SKILLS = new HashMap<>();
+  private static final Set<Long> ULTIMATES = new HashSet<>();
   private static final Map<Long, String> NAMES = new HashMap<>();
   private static final Map<Long, BufferedImage> ICONS = new LinkedHashMap<>();
   private static final Map<Long, IconSignature> SIGNATURES = new LinkedHashMap<>();
@@ -96,6 +102,7 @@ class DraftBoardFixtureTest {
       }
     }
     download(abilities);
+    findUltimates();
     System.out.println("Icons: " + ICONS.size() + " of " + NAMES.size() + " skills");
   }
 
@@ -143,12 +150,19 @@ class DraftBoardFixtureTest {
     List<Optional<Match>> ultimates =
         BoardReader.matches(screenshot, layout.ultimates(), SIGNATURES);
     List<Optional<Match>> regulars = BoardReader.matches(screenshot, layout.regulars(), SIGNATURES);
-    return new Reading(ultimates, regulars, BoardReader.fit(ultimates, regulars, HERO_SKILLS));
+    return new Reading(
+        ultimates, regulars, BoardReader.fit(ultimates, regulars, HERO_SKILLS, ULTIMATES));
   }
 
   /** The plain best matches alone must already make a pool: no structure rule, no limit. */
   private static void assertGate(String variant, Reading reading) {
     report(variant, reading);
+    assertThat(reading.ultimates())
+        .as("%s: kind of the ultimate cells", variant)
+        .allMatch(match -> ULTIMATES.contains(match.orElseThrow().skillId()));
+    assertThat(reading.regulars())
+        .as("%s: kind of the regular cells", variant)
+        .noneMatch(match -> ULTIMATES.contains(match.orElseThrow().skillId()));
     Set<Long> ultimateHeroes =
         reading.ultimates().stream()
             .flatMap(match -> owners(match.orElseThrow().skillId()).stream())
@@ -256,6 +270,26 @@ class DraftBoardFixtureTest {
     ImageIO.write(out, "png", target.toFile());
   }
 
+  private static void findUltimates() throws Exception {
+    Path cached = DRAFT.resolve("hero-abilities.json");
+    byte[] bytes;
+    try (var client = HttpClient.newBuilder().connectTimeout(DOWNLOAD_LIMIT).build()) {
+      bytes = cachedDownload(client, cached, HERO_ABILITIES_URL).orElseThrow();
+    }
+    Map<String, HeroesAbilityConstant> kits = JSON.readValue(bytes, new TypeReference<>() {});
+    Set<String> ultimateNames =
+        kits.values().stream()
+            .filter(kit -> kit.getAbilities().size() > ULTIMATE_POSITION)
+            .map(kit -> kit.getAbilities().get(ULTIMATE_POSITION))
+            .collect(Collectors.toSet());
+    NAMES.forEach(
+        (id, name) -> {
+          if (ultimateNames.contains(name)) {
+            ULTIMATES.add(id);
+          }
+        });
+  }
+
   private static void download(Map<String, AbilityConstant> abilities) throws Exception {
     Path directory = Files.createDirectories(DRAFT.resolve("icons"));
     Map<Long, Future<Optional<byte[]>>> pending = new LinkedHashMap<>();
@@ -292,15 +326,20 @@ class DraftBoardFixtureTest {
 
   private static Optional<byte[]> icon(HttpClient client, Path cached, AbilityConstant ability)
       throws IOException, InterruptedException, ExecutionException, TimeoutException {
-    if (Files.isRegularFile(cached)) {
-      return Optional.of(Files.readAllBytes(cached));
-    }
     if (ability == null || ability.getImg() == null) {
       return Optional.empty();
     }
+    return cachedDownload(client, cached, CDN + ability.getImg());
+  }
+
+  private static Optional<byte[]> cachedDownload(HttpClient client, Path cached, String url)
+      throws IOException, InterruptedException, ExecutionException, TimeoutException {
+    if (Files.isRegularFile(cached)) {
+      return Optional.of(Files.readAllBytes(cached));
+    }
     var exchange =
         client.sendAsync(
-            HttpRequest.newBuilder(URI.create(CDN + ability.getImg())).build(),
+            HttpRequest.newBuilder(URI.create(url)).build(),
             HttpResponse.BodyHandlers.ofByteArray());
     HttpResponse<byte[]> response;
     try {

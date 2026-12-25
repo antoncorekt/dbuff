@@ -17,6 +17,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /** Hero h has the regular skills h*10+1..3 and the ultimate h*10+4. */
 class BoardReaderTest {
+  private static final Set<Long> ULTIMATES = Set.of(14L, 15L, 24L, 34L);
+
   private final Map<Long, Set<Long>> heroSkills =
       Map.of(1L, skills(1), 2L, skills(2), 3L, skills(3));
 
@@ -112,7 +114,8 @@ class BoardReaderTest {
         BoardReader.fit(
             List.of(certain(14), certain(15), certain(24)),
             List.of(certain(11), certain(12), certain(13), certain(21), certain(22), certain(23)),
-            kits);
+            kits,
+            ULTIMATES);
 
     assertThat(pool.get(0)).isEqualTo(new Unrecognised(new Cell(true, 0)));
     assertThat(pool.get(1)).isEqualTo(new Unrecognised(new Cell(true, 1)));
@@ -136,11 +139,11 @@ class BoardReaderTest {
 
   @Test
   void does_not_recognise_a_skill_seen_in_two_cells() {
-    List<PoolCell> pool = fit(List.of(certain(11)), certain(11), certain(12), certain(13));
+    List<PoolCell> pool = fit(List.of(), certain(11), certain(11), certain(13));
 
     assertThat(pool)
         .extracting(cell -> cell instanceof Recognised)
-        .containsExactly(false, false, true, true);
+        .containsExactly(false, false, false);
   }
 
   @Test
@@ -162,15 +165,20 @@ class BoardReaderTest {
 
   @Test
   void gives_a_hero_claimed_equally_by_two_groups_to_neither() {
+    Map<Long, Set<Long>> kits = Map.of(1L, Set.of(11L, 12L, 13L, 16L));
+
     List<PoolCell> pool =
-        fit(
+        BoardReader.fit(
             List.of(),
-            certain(11),
-            certain(12),
-            Optional.empty(),
-            certain(13),
-            certain(14),
-            Optional.empty());
+            List.of(
+                certain(11),
+                certain(12),
+                Optional.empty(),
+                certain(13),
+                certain(16),
+                Optional.empty()),
+            kits,
+            ULTIMATES);
 
     assertThat(pool).allMatch(Unrecognised.class::isInstance);
   }
@@ -180,7 +188,8 @@ class BoardReaderTest {
     Map<Long, Set<Long>> kits = Map.of(1L, skills(1), 2L, Set.of(22L), 3L, Set.of(22L));
 
     List<PoolCell> pool =
-        BoardReader.fit(List.of(certain(14)), List.of(certain(11), certain(22), certain(13)), kits);
+        BoardReader.fit(
+            List.of(certain(14)), List.of(certain(11), certain(22), certain(13)), kits, ULTIMATES);
 
     assertThat(pool.get(2)).isEqualTo(new Unrecognised(new Cell(false, 1)));
   }
@@ -214,7 +223,8 @@ class BoardReaderTest {
                 Optional.empty(),
                 Optional.empty(),
                 Optional.empty()),
-            kits);
+            kits,
+            ULTIMATES);
 
     assertThat(pool.get(3)).isEqualTo(new Unrecognised(new Cell(false, 1)));
   }
@@ -234,9 +244,24 @@ class BoardReaderTest {
     assertThat(pool.subList(0, 2)).allMatch(Unrecognised.class::isInstance);
   }
 
+  @Test
+  void does_not_recognise_a_regular_skill_in_an_ultimate_cell() {
+    List<PoolCell> pool = fit(List.of(certain(11)), Optional.empty(), certain(12), certain(13));
+
+    assertThat(pool.get(0)).isEqualTo(new Unrecognised(new Cell(true, 0)));
+    assertThat(pool.get(2)).isInstanceOf(Recognised.class);
+  }
+
+  @Test
+  void does_not_recognise_an_ultimate_in_a_regular_cell_nor_count_it_for_its_hero() {
+    List<PoolCell> pool = fit(List.of(), certain(11), certain(14), Optional.empty());
+
+    assertThat(pool).allMatch(Unrecognised.class::isInstance);
+  }
+
   @SafeVarargs
   private List<PoolCell> fit(List<Optional<Match>> ultimates, Optional<Match>... regulars) {
-    return BoardReader.fit(ultimates, new ArrayList<>(List.of(regulars)), heroSkills);
+    return BoardReader.fit(ultimates, new ArrayList<>(List.of(regulars)), heroSkills, ULTIMATES);
   }
 
   private static Optional<Match> certain(long skillId) {

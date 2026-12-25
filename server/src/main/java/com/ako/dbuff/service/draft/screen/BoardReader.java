@@ -15,6 +15,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.LongPredicate;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -22,7 +23,8 @@ import java.util.stream.Stream;
  * Reads the skill pool off the board. A cell is kept only when its icon is certain and fits the
  * build of a pool: a group of three regular skills is the hero of at least two of them, no two
  * groups are of one hero, and each of those heroes has at most one ultimate. The third cell of a
- * group may be a filler, a skill of a hero that has no ultimate on the board. Anything else is not
+ * group may be a filler, a skill of a hero that has no ultimate on the board. An ultimate is only
+ * believed in an ultimate cell and a regular skill in a regular one. Anything else is not
  * recognised.
  */
 public final class BoardReader {
@@ -31,16 +33,21 @@ public final class BoardReader {
 
   private BoardReader() {}
 
-  /** The 12 ultimates and then the 36 regular skills. {@code heroSkills} is by hero id. */
+  /**
+   * The 12 ultimates and then the 36 regular skills. {@code heroSkills} is by hero id and holds
+   * both kinds; {@code ultimateSkills} says which of them are ultimates.
+   */
   public static List<PoolCell> read(
       BufferedImage screenshot,
       DraftScreenLayout layout,
       Map<Long, IconSignature> icons,
-      Map<Long, Set<Long>> heroSkills) {
+      Map<Long, Set<Long>> heroSkills,
+      Set<Long> ultimateSkills) {
     return fit(
         matches(screenshot, layout.ultimates(), icons),
         matches(screenshot, layout.regulars(), icons),
-        heroSkills);
+        heroSkills,
+        ultimateSkills);
   }
 
   static List<Optional<Match>> matches(
@@ -50,9 +57,13 @@ public final class BoardReader {
 
   /** Applies the build of a pool to the plain matches, both lists in cell order. */
   static List<PoolCell> fit(
-      List<Optional<Match>> ultimates,
-      List<Optional<Match>> regulars,
-      Map<Long, Set<Long>> heroSkills) {
+      List<Optional<Match>> ultimateMatches,
+      List<Optional<Match>> regularMatches,
+      Map<Long, Set<Long>> heroSkills,
+      Set<Long> ultimateSkills) {
+    // A match of the other kind is a misread: it neither fills its cell nor counts for a hero.
+    List<Optional<Match>> ultimates = only(ultimateMatches, ultimateSkills::contains);
+    List<Optional<Match>> regulars = only(regularMatches, id -> !ultimateSkills.contains(id));
     Map<Long, Long> seen =
         Stream.concat(ultimates.stream(), regulars.stream())
             .map(BoardReader::certainSkill)
@@ -87,6 +98,12 @@ public final class BoardReader {
       pool.add(owner != null ? new Recognised(cell, id, owner) : new Unrecognised(cell));
     }
     return pool;
+  }
+
+  private static List<Optional<Match>> only(List<Optional<Match>> matches, LongPredicate kind) {
+    return matches.stream()
+        .map(match -> match.filter(found -> kind.test(found.skillId())))
+        .toList();
   }
 
   private static Long certainSkill(Optional<Match> match) {
