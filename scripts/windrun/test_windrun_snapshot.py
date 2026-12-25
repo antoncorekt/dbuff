@@ -35,21 +35,21 @@ class ConvertTest(unittest.TestCase):
 
     def test_hero_ids_positive_and_second_null(self):
         sql, _ = convert()
-        self.assertIn("('HERO', 35, NULL, 1000, 520)", sql)
-        self.assertIn("('HERO', 2, NULL, 800, 380)", sql)
+        self.assertIn("('HERO', 35, NULL, 1000, 520, NULL)", sql)
+        self.assertIn("('HERO', 2, NULL, 800, 380, NULL)", sql)
 
     def test_wins_from_percent_rate(self):
         sql, _ = convert()
-        self.assertIn("('SKILL', 5002, NULL, 500, 200)", sql)
-        self.assertIn("('SKILL_PAIR', 5001, 5003, 1000, 580)", sql)
+        self.assertIn("('SKILL', 5002, NULL, 500, 200, NULL)", sql)
+        self.assertIn("('SKILL_PAIR', 5001, 5003, 1000, 580, NULL)", sql)
 
     def test_invalid_wins_fall_back_to_rate(self):
         sql, _ = convert()
-        self.assertIn("('SKILL', 5003, NULL, 400, 240)", sql)
+        self.assertIn("('SKILL', 5003, NULL, 400, 240, NULL)", sql)
 
     def test_wins_missing_on_hero_pair(self):
         sql, _ = convert()
-        self.assertIn("('HERO_SKILL', 35, 5001, 200, 120)", sql)
+        self.assertIn("('HERO_SKILL', 35, 5001, 200, 120, NULL)", sql)
 
     def test_two_heroes_and_low_games_dropped(self):
         sql, _ = convert()
@@ -99,6 +99,40 @@ class ConvertTest(unittest.TestCase):
         self.assertEqual(ws.wilson_lower_bound(50, 100), ws.wilson_lower_bound(50, 100))
         kept = ws.select_pairs({("SKILL_PAIR", 1, 2): a, ("SKILL_PAIR", 1, 3): b}, 1)
         self.assertIn(a, kept)
+
+
+class PickPositionTest(unittest.TestCase):
+    def sql_of(self, rows, pairs=()):
+        stats, _ = ws.single_stats(rows)
+        found, _ = ws.pair_candidates(list(pairs), 1)
+        sql, _, _ = ws.build_sql("7.42", "2026-12-15", 0, 1, stats, ws.select_pairs(found, 0), 0)
+        return sql
+
+    def test_value_written_for_hero_and_skill(self):
+        sql = self.sql_of([
+            {"abilityId": -35, "numPicks": 10, "wins": 4, "avgPickPosition": 12},
+            {"abilityId": 5001, "numPicks": 10, "wins": 4, "avgPickPosition": 4.1},
+        ])
+        self.assertIn("(kind, first_id, second_id, games, wins, avg_pick_position)", sql)
+        self.assertIn("('HERO', 35, NULL, 10, 4, 12.0)", sql)
+        self.assertIn("('SKILL', 5001, NULL, 10, 4, 4.1)", sql)
+
+    def test_unusable_value_is_null_and_row_kept(self):
+        unusable = [None, "4.1", True, float("nan"), float("inf"), 0, -3.5]
+        rows = [{"abilityId": 1, "numPicks": 10, "wins": 4}]
+        rows += [{"abilityId": 2 + i, "numPicks": 10, "wins": 4, "avgPickPosition": v}
+                 for i, v in enumerate(unusable)]
+        sql = self.sql_of(rows)
+        for ability in range(1, len(unusable) + 2):
+            self.assertIn("('SKILL', %d, NULL, 10, 4, NULL)" % ability, sql)
+
+    def test_pairs_are_null(self):
+        sql = self.sql_of([], [
+            {"abilityIdOne": 5001, "abilityIdTwo": 5002, "numPicks": 10, "wins": 4, "avgPickPosition": 7.5},
+            {"abilityIdOne": -35, "abilityIdTwo": 5001, "numPicks": 10, "wins": 4, "avgPickPosition": 7.5},
+        ])
+        self.assertIn("('SKILL_PAIR', 5001, 5002, 10, 4, NULL)", sql)
+        self.assertIn("('HERO_SKILL', 35, 5001, 10, 4, NULL)", sql)
 
 
 class CliTest(unittest.TestCase):
@@ -166,7 +200,7 @@ class OddValuesTest(unittest.TestCase):
             {"abilityId": 7, "numPicks": 10, "wins": 4},
         ]
         stats, skipped = ws.single_stats(rows)
-        self.assertEqual(stats, [("SKILL", 7, None, 10, 4)])
+        self.assertEqual(stats, [("SKILL", 7, None, 10, 4, None)])
         self.assertEqual(skipped, 3)
 
 

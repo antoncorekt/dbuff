@@ -50,4 +50,7 @@ public class WindrunStatDomain {
 
   private Long games;
   private Long wins;
+
+  /** Of HERO and SKILL rows; null for pairs and when the dump does not give it. */
+  private Double avgPickPosition;
 }
