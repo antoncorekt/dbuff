@@ -22,11 +22,9 @@ import javax.imageio.ImageIO;
 import javax.imageio.ImageReader;
 import javax.imageio.stream.ImageInputStream;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
 /** Reads a screenshot of an Ability Draft before the first pick. */
-@Slf4j
 @Component
 @RequiredArgsConstructor
 public class DraftScreenReader {
@@ -123,12 +121,7 @@ public class DraftScreenReader {
       return new Refused(Refusal.NOT_A_DRAFT_SCREEN);
     }
     if (recognised < FEWEST_SKILLS) {
-      log.warn("No draft read: only {} of {} skills recognised", recognised, pool.size());
       return new TooFewSkills(recognised);
-    }
-    if (recognised < pool.size()) {
-      log.info(
-          "Draft read with {} of {} cells not recognised", pool.size() - recognised, pool.size());
     }
     DetectedText text = textDetector.detect(image);
     List<DraftState.Player> ten = players(text, screenshot, layout, sides.get(), focusPlayerIds);

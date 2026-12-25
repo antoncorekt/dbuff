@@ -14,6 +14,9 @@ public final class DraftScreenLayout {
   private static final double ASPECT = 16.0 / 9.0;
   private static final double ASPECT_TOLERANCE = 0.01;
 
+  /** Cells in a row of the board; the left half and the right half are apart. */
+  public static final int CELLS_PER_ROW = 6;
+
   private static final int ULTIMATE_SIZE = 60;
   private static final int[] ULTIMATE_ROW_Y = {195, 291};
   private static final int[][] ULTIMATE_X = {

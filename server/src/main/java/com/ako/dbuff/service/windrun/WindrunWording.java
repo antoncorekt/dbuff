@@ -53,7 +53,8 @@ public class WindrunWording {
     return List.of(header(snapshot), label + text);
   }
 
-  private String header(GlobalSnapshot snapshot) {
+  /** Names the source, the patch and the date of the figures that follow. */
+  public String header(GlobalSnapshot snapshot) {
     return "All Ability Draft (windrun.io, patch "
         + snapshot.patch()
         + ", dump of "
