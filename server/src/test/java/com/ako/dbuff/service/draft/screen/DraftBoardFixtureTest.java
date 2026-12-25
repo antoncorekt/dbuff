@@ -68,6 +68,8 @@ class DraftBoardFixtureTest {
       "https://api.opendota.com/api/constants/hero_abilities";
   // The place of the ultimate in a hero's ability list.
   private static final int ULTIMATE_POSITION = 5;
+  // Ogre Magi's list is longer, so his ultimate is one place further.
+  private static final String ULTIMATE_ELSEWHERE = "ogre_magi_multicast";
   private static final int DOWNLOADS = 8;
   private static final Duration DOWNLOAD_LIMIT = Duration.ofSeconds(20);
   private static final ObjectMapper JSON =
@@ -284,7 +286,7 @@ class DraftBoardFixtureTest {
             .collect(Collectors.toSet());
     NAMES.forEach(
         (id, name) -> {
-          if (ultimateNames.contains(name)) {
+          if (ultimateNames.contains(name) || ULTIMATE_ELSEWHERE.equals(name)) {
             ULTIMATES.add(id);
           }
         });
