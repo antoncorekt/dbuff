@@ -1,9 +1,8 @@
 package com.ako.dbuff.service.discord;
 
 import com.ako.dbuff.resources.model.DbufInstanceConfigResponse;
-import com.ako.dbuff.resources.model.ExternalPlayerStatisticResponse;
+import com.ako.dbuff.service.discord.command.adapter.ThreadAsyncReply;
 import com.ako.dbuff.service.instance.DbufInstanceConfigService;
-import com.ako.dbuff.service.ranking.ScoreboardStatisticService;
 import java.io.InputStream;
 import java.util.List;
 import java.util.Optional;
@@ -43,8 +42,7 @@ public class ScoreboardButtonListener extends ListenerAdapter {
   private static final int MAX_THREAD_NAME_LENGTH = 100;
 
   private final DbufInstanceConfigService instanceConfigService;
-  private final ScoreboardStatisticService scoreboardStatisticService;
-  private final DiscordStatisticFormatter formatter;
+  private final ScoutReport scoutReport;
 
   @Override
   public void onMessageReceived(MessageReceivedEvent event) {
@@ -111,19 +109,7 @@ public class ScoreboardButtonListener extends ListenerAdapter {
               .complete();
       event.getHook().sendMessage("🔍 Reading scoreboard in " + thread.getAsMention()).complete();
 
-      List<ExternalPlayerStatisticResponse> opponents =
-          scoreboardStatisticService.getStatisticsForInstance(instanceId, download(image.get()));
-      if (opponents.isEmpty()) {
-        thread.sendMessage("No opponents detected on the scoreboard.").complete();
-        return;
-      }
-
-      thread.sendMessage("Found **" + opponents.size() + "** opponents:").complete();
-      for (ExternalPlayerStatisticResponse opponent : opponents) {
-        for (String chunk : formatter.formatPlayer(opponent)) {
-          thread.sendMessage(chunk).complete();
-        }
-      }
+      scoutReport.post(new ThreadAsyncReply(thread), instanceId, download(image.get()));
     } catch (Exception e) {
       log.error("Scoreboard scout failed for message {}", messageId, e);
       event.getHook().sendMessage("❌ Could not scout that scoreboard: " + e.getMessage()).queue();

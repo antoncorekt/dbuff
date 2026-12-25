@@ -2,11 +2,13 @@ package com.ako.dbuff.config;
 
 import com.google.api.gax.core.CredentialsProvider;
 import com.google.api.gax.core.FixedCredentialsProvider;
+import com.google.api.gax.retrying.RetrySettings;
 import com.google.auth.oauth2.GoogleCredentials;
 import com.google.cloud.vision.v1.ImageAnnotatorClient;
 import com.google.cloud.vision.v1.ImageAnnotatorSettings;
 import java.io.FileInputStream;
 import java.io.InputStream;
+import java.time.Duration;
 import lombok.Data;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.context.properties.ConfigurationProperties;
@@ -31,6 +33,9 @@ import org.springframework.util.StringUtils;
 @Configuration
 public class VisionConfig {
 
+  /** The whole text detection call, retries included. */
+  private static final Duration OCR_TIME_LIMIT = Duration.ofSeconds(15);
+
   private final VisionConfigurationProperties visionConfigurationProperties;
 
   public VisionConfig(VisionConfigurationProperties visionConfigurationProperties) {
@@ -47,8 +52,8 @@ public class VisionConfig {
    * <p>Returning null rather than throwing is deliberate. A {@code @Bean} method that throws fails
    * the entire application context, so an unreadable or revoked Google key would take the whole
    * service down — including match ingestion and Discord reporting, which have nothing to do with
-   * OCR. Spring registers a null return as an absent bean, which {@code ImageProcessor} injects as
-   * an empty {@link java.util.Optional} and reports per-request instead.
+   * OCR. Spring registers a null return as an absent bean, which {@code GoogleTextDetector} injects
+   * as an empty {@link java.util.Optional} and reports per-request instead.
    *
    * @return a configured Vision client, or {@code null} if credentials are missing or unusable
    */
@@ -64,9 +69,7 @@ public class VisionConfig {
           CredentialsProvider credentialsProvider =
               FixedCredentialsProvider.create(GoogleCredentials.fromStream(credentialsStream));
           ImageAnnotatorSettings settings =
-              ImageAnnotatorSettings.newBuilder()
-                  .setCredentialsProvider(credentialsProvider)
-                  .build();
+              timeLimitedSettings().setCredentialsProvider(credentialsProvider).build();
           return ImageAnnotatorClient.create(settings);
         }
       }
@@ -75,7 +78,7 @@ public class VisionConfig {
       log.info(
           "Creating Google Vision client using Application Default Credentials "
               + "(GOOGLE_APPLICATION_CREDENTIALS)");
-      return ImageAnnotatorClient.create();
+      return ImageAnnotatorClient.create(timeLimitedSettings().build());
     } catch (Exception e) {
       // Both branches can fail without OCR being configured at all: an unset credentials-path
       // falls through to ADC, which throws on any host with no GOOGLE_APPLICATION_CREDENTIALS and
@@ -86,6 +89,19 @@ public class VisionConfig {
           e.getMessage());
       return null;
     }
+  }
+
+  /** The library's own limit is ten minutes, with retries inside it. */
+  public static ImageAnnotatorSettings.Builder timeLimitedSettings() {
+    ImageAnnotatorSettings.Builder settings = ImageAnnotatorSettings.newBuilder();
+    RetrySettings retry =
+        settings.batchAnnotateImagesSettings().getRetrySettings().toBuilder()
+            .setTotalTimeoutDuration(OCR_TIME_LIMIT)
+            .setInitialRpcTimeoutDuration(OCR_TIME_LIMIT)
+            .setMaxRpcTimeoutDuration(OCR_TIME_LIMIT)
+            .build();
+    settings.batchAnnotateImagesSettings().setRetrySettings(retry);
+    return settings;
   }
 
   @Data
