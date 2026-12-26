@@ -31,6 +31,7 @@ public class CacheConfig {
             HERO_CONSTANT_CACHE,
             ABILITY_ID_CONSTANT_CACHE,
             ALL_HERO_ABILITIES_CACHE,
+            HERO_ABILITIES_BY_HERO_CACHE,
             ALL_ABILITIES_CACHE,
             MATCH_TYPE_CACHE,
             MATCH_TYPE_BY_NAME_CACHE,
