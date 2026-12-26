@@ -569,6 +569,7 @@ Resources:
           Environment=ASK_DB_PASSWORD=$ASK_DB_PASSWORD
           Environment=DISCORD_BOT_TOKEN=$DISCORD_BOT_TOKEN
           Environment=GOOGLE_VISION_CREDENTIALS_PATH=$GOOGLE_VISION_CREDENTIALS_PATH
+          Environment=DRAFT_ADVICE_ENABLED=true
 
           [Install]
           WantedBy=multi-user.target
